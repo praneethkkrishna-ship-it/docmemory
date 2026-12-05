@@ -296,6 +296,19 @@ def _exec_tool(name: str, args: dict, owner_id: str, db: Session, refs: RefTable
 _CITE = re.compile(r"\[(P\d+(?:\s*,\s*P\d+)*)\]")
 
 
+_LOOSE_PASSAGE = re.compile(r"(\*\*)?\b[Pp]assages?\s+(P\d+(?:\s*(?:,|and|&)\s*P\d+)*)(\*\*)?")
+_PAREN_REFS = re.compile(r"\((P\d+(?:\s*,\s*P\d+)*)\)")
+
+
+def _normalize_cites(answer: str) -> str:
+    """Small local models often write "Passage P1" or "(P1)" instead of [P1]; turn those into citations."""
+    def loose(m):
+        refs = re.split(r"\s*(?:,|and|&)\s*", m.group(2))
+        return "[" + ", ".join(refs) + "]"
+    answer = _LOOSE_PASSAGE.sub(loose, answer)
+    return _PAREN_REFS.sub(lambda m: "[" + m.group(1) + "]", answer)
+
+
 def finalize_citations(answer: str, refs: RefTable) -> tuple[str, list[dict], list[str]]:
     used, invalid = [], []
 
@@ -310,7 +323,7 @@ def finalize_citations(answer: str, refs: RefTable) -> tuple[str, list[dict], li
                 invalid.append(r)
         return f"[{', '.join(keep)}]" if keep else ""
 
-    text = _CITE.sub(fix, answer)
+    text = _CITE.sub(fix, _normalize_cites(answer))
     return text, [refs.cites[r] for r in used], invalid
 
 
@@ -441,7 +454,22 @@ def _answer_haystack(db, owner_id, history, question, refs, tool_log) -> tuple[s
             u = usage_from_meta(m.meta, ai.model_name, t0)
             record_usage(db, owner_id, None, "qa", ai.model_name, u.as_dict())
     last = result.get("last_message") or result["messages"][-1]
-    return (last.text or "").strip(), ai.model_name
+    text = (last.text or "").strip()
+    if not text:
+        # small models sometimes stop after their tool calls without writing the answer: ask once more,
+        # without tools, with everything gathered so far
+        followup = [*result["messages"], ChatMessage.from_user(
+            "Now write the final answer to the question in plain prose, using only the passages and tool results "
+            "above. Cite passages like [P1].")]
+        try:
+            out = chat_generator(slotted=True).run(messages=followup)
+        except Exception as e:  # noqa: BLE001
+            raise ollama_error(e, s.ollama_chat_model) from None
+        reply = out["replies"][0]
+        if reply.meta.get("usage"):
+            record_usage(db, owner_id, None, "qa", ai.model_name, usage_from_meta(reply.meta, ai.model_name, t0).as_dict())
+        text = (reply.text or "").strip()
+    return text, ai.model_name
 
 
 def handle_answer(db: Session, job: Job) -> None:

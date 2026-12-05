@@ -82,3 +82,12 @@ def test_background_waits_while_an_answer_is_in_progress():
     slot.end_priority()
     assert done.wait(2)
     t.join(2)
+
+
+def test_loose_citations_from_small_models_are_normalized():
+    from app.agent import _normalize_cites
+
+    assert _normalize_cites("**Passage P1** shows the budget") == "[P1] shows the budget"
+    assert _normalize_cites("see passages P2 and P3.") == "see [P2, P3]."
+    assert _normalize_cites("over plan (P1, P4).") == "over plan [P1, P4]."
+    assert _normalize_cites("already [P1] fine") == "already [P1] fine"
