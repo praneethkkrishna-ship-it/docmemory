@@ -1,0 +1,67 @@
+"""The Ollama slot lets chat answers go before queued background model calls."""
+import threading
+import time
+
+from app.haystack_engine import PrioritySlot, _priority, ollama_priority
+
+
+def test_priority_caller_goes_before_waiting_background_calls():
+    slot = PrioritySlot(1)
+    order: list[str] = []
+    release = threading.Event()
+
+    def background(name, hold=None):
+        with slot:
+            order.append(name)
+            if hold:
+                hold.wait(5)
+
+    def answer():
+        with ollama_priority():
+            with slot:
+                order.append("answer")
+
+    running = threading.Thread(target=background, args=("bg-running", release))
+    running.start()
+    time.sleep(0.05)                       # bg-running now holds the only slot
+    queued = [threading.Thread(target=background, args=(f"bg-{i}",)) for i in range(3)]
+    for t in queued:
+        t.start()
+    time.sleep(0.05)                       # three background calls are waiting
+    a = threading.Thread(target=answer)
+    a.start()
+    time.sleep(0.05)
+    release.set()
+    for t in [running, a, *queued]:
+        t.join(5)
+    assert order[0] == "bg-running"
+    assert order[1] == "answer"            # waited only for the call already running
+    assert sorted(order[2:]) == ["bg-0", "bg-1", "bg-2"]
+
+
+def test_priority_flag_is_scoped():
+    assert _priority.get() is False
+    with ollama_priority():
+        assert _priority.get() is True
+    assert _priority.get() is False
+
+
+def test_slot_limits_parallel_calls():
+    slot = PrioritySlot(2)
+    active, peak, lock = [0], [0], threading.Lock()
+
+    def call():
+        with slot:
+            with lock:
+                active[0] += 1
+                peak[0] = max(peak[0], active[0])
+            time.sleep(0.02)
+            with lock:
+                active[0] -= 1
+
+    ts = [threading.Thread(target=call) for _ in range(6)]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join(5)
+    assert peak[0] == 2

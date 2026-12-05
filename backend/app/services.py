@@ -352,6 +352,11 @@ def refresh_document_status(document_id: Optional[str]) -> None:
                 doc.status = "ready"
                 doc.error = (f"AI correction failed on {failed} page(s); extracted text is still used."
                              if failed else None)
+        if not active and doc.status == "ready":
+            # Keyword search works as soon as the text exists: index now (no AI), instead of waiting for
+            # the knowledge job, which may sit behind a backlog of slow local-model work.
+            for p in doc.pages:
+                index_page(db, p, doc.owner_id)
         if not active and doc.status == "ready" and doc.knowledge_status == "pending":
             if doc.pages:
                 jobs.enqueue(db, "knowledge", f"knowledge:{doc.id}", doc.id)

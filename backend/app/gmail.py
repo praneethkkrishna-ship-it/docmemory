@@ -179,7 +179,8 @@ def handle_sync(db: Session, job: Job) -> None:
         status_code = getattr(getattr(e, "resp", None), "status", None)  # googleapiclient HttpError
         if status_code in (401, 403):
             raise jobs.PermanentJobError(f"Gmail API refused access (HTTP {status_code}). Check that the Gmail API "
-                                         "is enabled for the OAuth client, then reconnect.") from None
+                                         "is enabled in the Google Cloud project of the OAuth client (it can take "
+                                         "a few minutes to apply), then sync again.") from None
         raise
 
 
@@ -196,6 +197,7 @@ def _import(db: Session, svc, acct: GmailAccount, job: Job) -> None:
         if not token:
             break
     imported = skipped = rejected = 0
+    reasons: dict[str, int] = {}
     for mid in ids[:limit]:
         ext = f"gmail:{mid}"
         if db.scalar(select(Document.id).where(Document.owner_id == acct.owner_id, Document.source_type == "gmail",
@@ -206,8 +208,9 @@ def _import(db: Session, svc, acct: GmailAccount, job: Job) -> None:
         data = base64.urlsafe_b64decode(msg["raw"] + "=" * (-len(msg["raw"]) % 4))
         try:
             kind, mime = validate_upload(data, f"gmail-{mid}.eml")
-        except UploadRejected:
+        except UploadRejected as e:
             rejected += 1
+            reasons[str(e)] = reasons.get(str(e), 0) + 1  # e.g. size limit; never message content
             continue
         when = datetime.fromtimestamp(int(msg.get("internalDate", "0")) / 1000, tz=timezone.utc) \
             if msg.get("internalDate") else None
@@ -217,7 +220,7 @@ def _import(db: Session, svc, acct: GmailAccount, job: Job) -> None:
         imported += 1
     acct.last_sync_at = utcnow()
     job.payload = {**job.payload, "result": {"found": len(ids), "imported": imported, "already_imported": skipped,
-                                             "rejected": rejected}}
+                                             "rejected": rejected, "rejected_reasons": reasons}}
     log.info("gmail sync: found=%d imported=%d skipped=%d rejected=%d", len(ids), imported, skipped, rejected)
 
 

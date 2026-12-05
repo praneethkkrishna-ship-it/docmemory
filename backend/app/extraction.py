@@ -138,7 +138,15 @@ def sniff(data: bytes, filename: Optional[str] = None) -> Optional[tuple[str, st
         return "video", "video/webm"
     # text-based formats: decide by extension, then sanity-check content
     ext = _ext(filename)
-    if ext in ("eml", "mbox", "csv", "txt", "md"):
+    if ext == "eml":
+        # Real e-mails (e.g. from Gmail) can carry many KB of Received / ARC / DKIM headers before From:,
+        # so look at the whole header block (up to the first blank line), not just the first 4 KB.
+        head = data[:262144].decode("latin-1")
+        if "\x00" in head:
+            return None
+        block = re.split(r"\r?\n\r?\n", head, maxsplit=1)[0]
+        return ("email", MIME["eml"]) if re.search(r"(?im)^(from|subject|date|message-id):", block) else None
+    if ext in ("mbox", "csv", "txt", "md"):
         try:
             head = data[:4096].decode("utf-8")
         except UnicodeDecodeError:
@@ -148,8 +156,6 @@ def sniff(data: bytes, filename: Optional[str] = None) -> Optional[tuple[str, st
                 return None
         if "\x00" in head:
             return None
-        if ext == "eml":
-            return ("email", MIME["eml"]) if re.search(r"(?im)^(from|subject|date|message-id):", head) else None
         if ext == "mbox":
             return ("mailbox", MIME["mbox"]) if head.startswith("From ") else None
         if ext == "csv":

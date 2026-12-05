@@ -11,6 +11,9 @@ Failures are raised as AIError with an actionable message - never replaced by ma
 """
 from __future__ import annotations
 
+import contextlib
+import contextvars
+import functools
 import io
 import json
 import logging
@@ -28,7 +31,7 @@ from .llm import AIError
 log = logging.getLogger("docmemory.haystack")
 _whisper = None
 _whisper_lock = threading.Lock()
-_slots: Optional[threading.BoundedSemaphore] = None
+_slots: Optional["PrioritySlot"] = None
 _slots_lock = threading.Lock()
 
 
@@ -53,13 +56,59 @@ def ensure_haystack_imported() -> None:
             _imported = True
 
 
-def ollama_slot() -> threading.BoundedSemaphore:
+_priority: contextvars.ContextVar[bool] = contextvars.ContextVar("ollama_priority", default=False)
+
+
+class PrioritySlot:
+    """Counting slot where high-priority callers (chat answers) go before normal ones (background
+    knowledge extraction, discovery, embeddings), so a question waits at most for the one model call
+    already running instead of the whole background queue. Hold it for ONE model call only, never
+    around code that may call the model again (that would deadlock with one slot)."""
+
+    def __init__(self, n: int):
+        self.n = max(1, n)
+        self._busy = 0
+        self._waiting_hi = 0
+        self._cv = threading.Condition()
+
+    def __enter__(self):
+        hi = _priority.get()
+        with self._cv:
+            if hi:
+                self._waiting_hi += 1
+            try:
+                while self._busy >= self.n or (not hi and self._waiting_hi):
+                    self._cv.wait()
+            finally:
+                if hi:
+                    self._waiting_hi -= 1
+            self._busy += 1
+        return self
+
+    def __exit__(self, *exc):
+        with self._cv:
+            self._busy -= 1
+            self._cv.notify_all()
+        return False
+
+
+@contextlib.contextmanager
+def ollama_priority():
+    """Marks the model calls made inside this block (in this thread / context) as high priority."""
+    token = _priority.set(True)
+    try:
+        yield
+    finally:
+        _priority.reset(token)
+
+
+def ollama_slot() -> PrioritySlot:
     """Limits concurrent Ollama requests (OLLAMA_MAX_PARALLEL): on CPU, parallel requests only slow each
     other down and hit timeouts. Callers hold no DB connection while waiting."""
     global _slots
     with _slots_lock:
         if _slots is None:
-            _slots = threading.BoundedSemaphore(max(1, get_settings().ollama_max_parallel))
+            _slots = PrioritySlot(get_settings().ollama_max_parallel)
     return _slots
 
 
@@ -82,14 +131,26 @@ def usage_from_meta(meta: dict, model: str, t0: float) -> Usage:
     return Usage(model, p, o, int(u.get("total_tokens") or p + o), int((time.perf_counter() - t0) * 1000))
 
 
-def chat_generator(tools=None, response_format=None):
+def chat_generator(tools=None, response_format=None, slotted: bool = False):
+    """slotted=True: every run() takes the Ollama slot for that one call (used by the Agent, whose tool
+    calls in between may need the slot themselves, e.g. to embed a search query)."""
     ensure_haystack_imported()
     from haystack_integrations.components.generators.ollama import OllamaChatGenerator
 
     s = get_settings()
-    return OllamaChatGenerator(model=s.ollama_chat_model, url=s.ollama_url, timeout=s.ollama_timeout_s,
-                               generation_kwargs={"temperature": 0.1, "num_ctx": s.ollama_num_ctx},
-                               tools=tools, response_format=response_format, think=False, keep_alive="30m")
+    gen = OllamaChatGenerator(model=s.ollama_chat_model, url=s.ollama_url, timeout=s.ollama_timeout_s,
+                              generation_kwargs={"temperature": 0.1, "num_ctx": s.ollama_num_ctx},
+                              tools=tools, response_format=response_format, think=False, keep_alive="30m")
+    if slotted:
+        run = gen.run
+
+        @functools.wraps(run)
+        def run_in_slot(*args, **kwargs):
+            with ollama_slot():
+                return run(*args, **kwargs)
+
+        gen.run = run_in_slot  # instance attribute; the Agent calls instance.run
+    return gen
 
 
 class HaystackAI:

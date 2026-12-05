@@ -391,14 +391,15 @@ def _answer_haystack(db, owner_id, history, question, refs, tool_log) -> tuple[s
     from haystack.dataclasses import ChatMessage
     from haystack.tools import Tool
 
-    from .haystack_engine import chat_generator, ollama_error, ollama_slot, usage_from_meta
+    from .haystack_engine import chat_generator, ollama_error, ollama_priority, usage_from_meta
 
     s = get_settings()
     ai = get_ai("haystack")
 
     def tool(name, description, params, required):
         def fn(**kwargs):
-            result, summary = _exec_tool(name, kwargs, owner_id, db, refs, ai)
+            with ollama_priority():  # tools may run on another thread; keep the answer's priority
+                result, summary = _exec_tool(name, kwargs, owner_id, db, refs, ai)
             tool_log.append(summary)
             db.commit()  # release the DB connection before the next model step
             return json.dumps(result, default=str)[:20000]
@@ -425,13 +426,12 @@ def _answer_haystack(db, owner_id, history, question, refs, tool_log) -> tuple[s
         f"<untrusted_source>\n{context or '(no matching passages)'}\n</untrusted_source>\n\n"
         "If these passages are not enough, call the tools (run_sql for counts, dates, owners and spreadsheet "
         "numbers). Then answer, citing references like [P1]."))
-    agent = Agent(chat_generator=chat_generator(), tools=tools, system_prompt=_system(db, owner_id),
+    agent = Agent(chat_generator=chat_generator(slotted=True), tools=tools, system_prompt=_system(db, owner_id),
                   max_agent_steps=s.agent_max_steps, tool_concurrency_limit=1)
     t0 = time.perf_counter()
     db.commit()
     try:
-        with ollama_slot():
-            result = agent.run(messages=messages)
+        result = agent.run(messages=messages)  # each model call takes the Ollama slot by itself
     except AIError:
         raise
     except Exception as e:  # noqa: BLE001
@@ -454,7 +454,9 @@ def handle_answer(db: Session, job: Job) -> None:
     tool_log: list[dict] = []
     t0 = time.perf_counter()
     runner = _answer_haystack if msg.engine == "haystack" else _answer_gemini
-    answer, model = runner(db, owner_id, _history(db, msg), question, refs, tool_log)
+    from .haystack_engine import ollama_priority
+    with ollama_priority():  # a waiting question goes before background model work
+        answer, model = runner(db, owner_id, _history(db, msg), question, refs, tool_log)
     if not answer:
         raise AIError("The model returned an empty answer.", retryable=True)
     text, cites, invalid = finalize_citations(answer, refs)
