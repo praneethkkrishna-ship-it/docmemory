@@ -1,0 +1,102 @@
+# Cloud deployment with Streamlit
+
+```
+ Browser ──HTTPS──▶ Streamlit Community Cloud           ──HTTPS──▶  Your server (VM, Docker Compose)
+                    streamlit_app/streamlit_app.py                  caddy (TLS) → app (FastAPI + worker)
+                    (password sign-in, Ask, Sources, …)                           ├─ PostgreSQL
+                                                                                  └─ Ollama (Haystack engine)
+```
+
+**Why two parts:** Streamlit Community Cloud runs only a Streamlit Python process, with about 1–2.7 GB RAM, no
+Docker and no GPU. That can't hold the local language model, Whisper or PostgreSQL. To keep the default engine
+local (Haystack + Ollama, **no Gemini credits**), the processing stays in the Echo backend on a server you
+control. The Streamlit app is the cloud front end that people use.
+
+Gemini is used only when a user switches to it in Settings, or picks it for a single question. The defaults below
+keep everyone on Haystack + Tesseract.
+
+## 1. Backend on a server
+
+You need a Linux VM with Docker, at least 4 vCPU and 16 GB RAM (more vCPU, or a GPU, makes local answers faster),
+and a DNS name pointing at it, e.g. `echo.example.com`. Ports 80 and 443 must be open.
+
+```bash
+git clone <your repo> echo && cd echo
+cp .env.example .env
+```
+
+Edit `.env`:
+
+```ini
+JWT_SECRET=<python -c "import secrets; print(secrets.token_urlsafe(48))">
+TOKEN_ENCRYPTION_KEY=<python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())">
+POSTGRES_PASSWORD=<a long random password>
+DEFAULT_AI_ENGINE=haystack        # nobody uses Gemini unless they switch it on themselves
+DEFAULT_OCR_ENGINE=tesseract
+ALLOW_REGISTRATION=false          # accounts are created by you (below)
+ECHO_DOMAIN=echo.example.com
+FRONTEND_URL=https://echo.example.com
+# All Streamlit users reach the backend from Streamlit's servers, so the per-IP limit must be
+# higher; the per-account lockout (LOGIN_MAX_FAILURES) still protects each account.
+LOGIN_MAX_FAILURES_PER_IP=200
+# GEMINI_API_KEY / GEMINI_MODEL: optional. Leave empty to make Gemini impossible to use.
+```
+
+Start the stack with the HTTPS proxy, then create your account. The password is typed at a hidden prompt:
+
+```bash
+docker compose --profile public up -d --build
+docker compose logs -f ollama-pull          # first start downloads ~3 GB of models
+docker compose exec app python -m app.manage create-user you@example.com
+```
+
+Check: `https://echo.example.com/api/health` returns `{"status":"ok",…}`. The full Echo web UI is also served at
+that address, and Gmail is connected there (see below).
+
+## 2. Streamlit front end
+
+1. Push this repository to GitHub. A private repository is fine. Never commit `.env` or `.streamlit/secrets.toml`.
+2. At <https://share.streamlit.io>, choose **Create app → Deploy a public app from GitHub**.
+   - Repository and branch: yours
+   - Main file path: `streamlit_app/streamlit_app.py`
+   - **Advanced settings:** Python 3.12. Under Secrets, add:
+     ```toml
+     ECHO_API_URL = "https://echo.example.com"
+     ```
+3. Deploy. Streamlit installs `streamlit_app/requirements.txt` (only `streamlit` and `requests`).
+4. Optional extra layer: in the app's **Settings → Sharing**, make it private and invite only your viewers. They then
+   need a Streamlit/Google sign-in *and* their Echo password.
+
+To try it locally first:
+
+```powershell
+cd streamlit_app; $env:ECHO_API_URL="http://localhost:8000"; C:\Users\prane\docmemory-dev\venv\Scripts\python.exe -m streamlit run streamlit_app.py
+```
+
+## Security of this setup
+
+- **Password on every visit.** The Streamlit app shows only the sign-in form until the backend accepts the email and
+  password. The session token lives in the Streamlit server session, not in the browser. "Sign out" revokes it
+  on the backend, on all devices. Sessions end automatically after 30 minutes without activity.
+- **HTTPS only.** The Streamlit app refuses to send passwords to a non-HTTPS backend (except localhost). Caddy
+  obtains and renews the TLS certificate automatically, and the backend sends HSTS.
+- **Private services stay private.** PostgreSQL and Ollama aren't published at all. The app's own port is bound
+  to `127.0.0.1`, so the only way in is through Caddy on 443. Keep `APP_BIND` at its default; uvicorn trusts
+  `X-Forwarded-For` because only Caddy can reach the app.
+- **No self-registration.** `ALLOW_REGISTRATION=false`. Accounts come from `python -m app.manage create-user`;
+  `reset-password` and `unlock` are also available.
+- **Brute-force protection.** An account locks after 5 wrong passwords for 15 minutes, with a per-IP limit on top.
+- **Gmail OAuth must run in the user's own browser**, because the callback is bound to that browser by a one-time
+  cookie. Connect Gmail once on `https://echo.example.com` (Sources → Gmail). Synced e-mails then appear in
+  Streamlit too. In Google Cloud Console, the OAuth client's redirect URI must be
+  `https://echo.example.com/api/gmail/callback`.
+
+## What runs where
+
+| Component | Streamlit Cloud | Your server |
+|---|---|---|
+| Sign-in form, pages, uploads, chat UI | ✅ | (the backend also serves its own React UI) |
+| Password check, sessions, lockout | | ✅ |
+| Extraction, OCR (Tesseract), Whisper, Haystack + Ollama | | ✅ |
+| Database and stored files | | ✅ |
+| Gemini (only if a user chooses it) | | ✅ calls Google from the server; the key never reaches Streamlit |

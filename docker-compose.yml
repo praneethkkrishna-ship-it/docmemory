@@ -1,0 +1,119 @@
+# Echo - complete self-contained deployment (works on a laptop or a cloud VM).
+#
+#   cp .env.example .env        # set JWT_SECRET, TOKEN_ENCRYPTION_KEY, optional GEMINI_API_KEY
+#   docker compose up -d --build
+#   open http://<host>:8080
+#
+# Services
+#   db           PostgreSQL 16 (memory database, full-text search, sandboxed SQL views)
+#   ollama       Ollama server for the Haystack engine (local LLM + embeddings)
+#   ollama-pull  one-shot: downloads the chat + embedding models into the ollama volume, then exits
+#   app          Echo API + background worker + UI (Dockerfile: Tesseract, Haystack, faster-whisper,
+#                Python libraries). Runs DB migrations on start.
+#   tests        (profile "test") full test-suite against the db service:
+#                docker compose --profile test run --rm tests
+#   caddy        (profile "public") HTTPS reverse proxy with automatic Let's Encrypt certificates for
+#                ECHO_DOMAIN - needed when the Streamlit front end (Streamlit Community Cloud) calls this
+#                backend over the internet:  docker compose --profile public up -d --build
+#                See docs/DEPLOY_STREAMLIT.md.
+#
+# Only the app port is published, and only on 127.0.0.1 by default (APP_BIND=0.0.0.0 to open it).
+# PostgreSQL and Ollama are never published: they are reachable only inside this compose network.
+#
+# GPU (optional, much faster local LLM): uncomment the `deploy` block under `ollama`
+# (needs the NVIDIA Container Toolkit on the host).
+
+x-app-env: &app-env
+  DATABASE_URL: postgresql+psycopg://echo:${POSTGRES_PASSWORD:-echo-change-me}@db:5432/echo
+  LOCAL_STORAGE_DIR: /app/data/storage
+  OLLAMA_URL: http://ollama:11434
+  OLLAMA_CHAT_MODEL: ${OLLAMA_CHAT_MODEL:-qwen3.5:2b}
+  OLLAMA_EMBED_MODEL: ${OLLAMA_EMBED_MODEL:-nomic-embed-text}
+  TESSERACT_CMD: /usr/bin/tesseract
+  FRONTEND_URL: ${FRONTEND_URL:-http://localhost:8080}
+  CORS_ORIGINS: ${FRONTEND_URL:-http://localhost:8080}
+  GOOGLE_OAUTH_REDIRECT_URI: ${FRONTEND_URL:-http://localhost:8080}/api/gmail/callback
+  PORT: "8080"
+  # uvicorn trusts X-Forwarded-For only from these addresses (the caddy container / the host)
+  FORWARDED_ALLOW_IPS: "*"
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: echo
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-echo-change-me}
+      POSTGRES_DB: echo
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U echo"]
+      interval: 3s
+      retries: 30
+
+  ollama:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    volumes: [ollama:/root/.ollama]
+    environment:
+      OLLAMA_KEEP_ALIVE: 30m
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 5s
+      retries: 30
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices: [{ driver: nvidia, count: all, capabilities: [gpu] }]
+
+  ollama-pull:
+    image: ollama/ollama:latest
+    depends_on: { ollama: { condition: service_healthy } }
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    entrypoint: ["sh", "-c", "ollama pull ${OLLAMA_CHAT_MODEL:-qwen3.5:2b} && ollama pull ${OLLAMA_EMBED_MODEL:-nomic-embed-text}"]
+    restart: "no"
+
+  app:
+    build:
+      context: .
+      target: runtime
+      args: { WHISPER_MODEL: "${WHISPER_MODEL:-base}" }
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      <<: *app-env
+      ENVIRONMENT: production
+    volumes: [storage:/app/data]
+    ports: ["${APP_BIND:-127.0.0.1}:${APP_PORT:-8080}:8080"]
+    depends_on:
+      db: { condition: service_healthy }
+      ollama: { condition: service_healthy }
+      ollama-pull: { condition: service_completed_successfully }
+
+  caddy:
+    profiles: ["public"]
+    image: caddy:2-alpine
+    restart: unless-stopped
+    # automatic HTTPS for ECHO_DOMAIN (DNS A record must point to this host; ports 80 + 443 open)
+    command: caddy reverse-proxy --from ${ECHO_DOMAIN:-localhost} --to app:8080
+    ports: ["80:80", "443:443"]
+    volumes: [caddy:/data]
+    depends_on: [app]
+
+  tests:
+    profiles: ["test"]
+    build: { context: ., target: runtime, args: { INSTALL_DEV: "true" } }
+    environment:
+      TEST_DATABASE_URL: postgresql+psycopg://echo:${POSTGRES_PASSWORD:-echo-change-me}@db:5432/echo_test
+      PGPW: ${POSTGRES_PASSWORD:-echo-change-me}
+    user: root
+    command: >
+      sh -c "python -c \"import psycopg, os; c=psycopg.connect('postgresql://echo:' + os.environ.get('PGPW','echo-change-me') + '@db:5432/echo', autocommit=True); c.execute('DROP DATABASE IF EXISTS echo_test'); c.execute('CREATE DATABASE echo_test')\" && pytest -q"
+    depends_on: { db: { condition: service_healthy } }
+
+volumes:
+  caddy:
+  pgdata:
+  ollama:
+  storage:

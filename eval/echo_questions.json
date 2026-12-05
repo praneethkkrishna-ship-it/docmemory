@@ -1,0 +1,33 @@
+{
+  "dataset": "sample_data/northwind (generate with: python sample_data/make_sample.py)",
+  "notes": "keywords: every entry must appear in the answer (case-insensitive); 'a|b' means either. sources: substrings of the cited source's filename (or its parent's, for email attachments / mailbox messages); at least one must be cited. unanswerable: the answer must say the memory does not contain it.",
+  "questions": [
+    {"id": "f1", "type": "factual", "question": "What was the root cause of the Atlas Wi-Fi disconnects in June 2025?",
+     "keywords": ["-85", "re-auth|reauth|authenticat", "802.11r|fast bss|fast transition|fast roaming"],
+     "sources": ["atlas_incident_report"]},
+    {"id": "f2", "type": "factual", "question": "Which battery supplier was chosen for Beacon in January 2026, and why?",
+     "keywords": ["VoltCell", "price|cheap|cost|41"], "sources": ["beacon_roadmap"]},
+    {"id": "t1", "type": "technical", "question": "Which protocol and port does Beacon telemetry use?",
+     "keywords": ["MQTT", "8883"], "sources": ["beacon_telemetry_spec"]},
+    {"id": "s1", "type": "structured", "question": "Which budget lines were over plan in Q1 2026?",
+     "keywords": ["Hardware", "Network"], "sources": ["project_budget_2026"]},
+    {"id": "s2", "type": "structured", "question": "What is the total planned Q2 2026 budget for Beacon?",
+     "keywords": ["510"], "sources": ["project_budget_2026", "beacon_roadmap"]},
+    {"id": "s3", "type": "structured", "question": "How many engineers are in the Beacon software team and who leads it?",
+     "keywords": ["7|seven", "Mei"], "sources": ["project_budget_2026"]},
+    {"id": "e1", "type": "evolution", "question": "Who supplies Beacon's batteries now, and did that decision change?",
+     "keywords": ["Ampere", "VoltCell"], "sources": ["beacon_supplier_review", "beacon_updates", "beacon_roadmap"]},
+    {"id": "m1", "type": "meeting", "question": "What action items came out of the Beacon supplier review meeting?",
+     "keywords": ["purchase order", "profile|firmware", "Halden"], "sources": ["beacon_supplier_review"]},
+    {"id": "o1", "type": "ocr", "question": "When was the Oslo network survey moved to?",
+     "keywords": ["14 April|April 14|14th April|April 14th|14/04|04-14"], "sources": ["beacon_whiteboard", "beacon_updates"]},
+    {"id": "d1", "type": "discovery", "question": "Beacon drones drop Wi-Fi between access points. Has a similar problem been solved before, and how?",
+     "keywords": ["Atlas", "802.11r|fast bss|fast transition|fast roaming", "-70"], "sources": ["atlas_incident_report"]},
+    {"id": "c1", "type": "follow_up", "question": "Who decided to switch the battery supplier?",
+     "keywords": ["Arjun"], "sources": ["beacon_supplier_review"]},
+    {"id": "c2", "type": "follow_up", "follow_up_of": "c1", "question": "And by when must the purchase order be signed?",
+     "keywords": ["13 March|March 13|13th March|March 13th|13/03|03-13"], "sources": ["beacon_supplier_review"]},
+    {"id": "u1", "type": "unanswerable", "question": "What was Northwind's total revenue in 2024?", "unanswerable": true},
+    {"id": "u2", "type": "unanswerable", "question": "Who is the CEO of Halden Logistics?", "unanswerable": true}
+  ]
+}

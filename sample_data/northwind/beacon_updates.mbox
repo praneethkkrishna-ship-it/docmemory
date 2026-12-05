@@ -1,0 +1,55 @@
+From MAILER-DAEMON Thu Jan  1 00:00:00 2026
+From: Arjun Mehta <arjun.mehta@northwind.example>
+To: Leadership <leads@northwind.example>
+Subject: Beacon weekly update - week 7
+Date: Fri, 13 Feb 2026 16:00:00 +0000
+Message-ID: <d5ea0f76e4d2af99@northwind.example>
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+MIME-Version: 1.0
+
+Status: green.
+- Navigation software v2 merged (Mei's team).
+- VoltCell confirmed first sample delivery for 20 February.
+- Action: Sofia to send VoltCell the final cell drawing by 16 Feb.
+
+Arjun
+
+From MAILER-DAEMON Thu Jan  1 00:00:00 2026
+From: Sofia Rossi <sofia.rossi@northwind.example>
+To: Arjun Mehta <arjun.mehta@northwind.example>
+Subject: VoltCell samples delayed again
+Cc: Mei Tanaka <mei.tanaka@northwind.example>
+Date: Tue, 24 Feb 2026 11:05:00 +0000
+Message-ID: <72822b5a6f8391aa@northwind.example>
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+MIME-Version: 1.0
+
+Arjun,
+
+VoltCell just told me the samples will not ship on 20 Feb; their new date is =
+'mid April'. That would push battery qualification past the May go-live. Ampe=
+re Energy can ship qualified packs in 3 weeks at EUR 49 per pack. I recommend=
+ we discuss switching at the supplier review on 10 March.
+
+Sofia
+
+From MAILER-DAEMON Thu Jan  1 00:00:00 2026
+From: Arjun Mehta <arjun.mehta@northwind.example>
+To: Leadership <leads@northwind.example>
+Subject: Beacon weekly update - week 10
+Date: Fri, 06 Mar 2026 16:30:00 +0000
+Message-ID: <922d0a1425cc001f@northwind.example>
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+MIME-Version: 1.0
+
+Status: amber.
+- Battery supply at risk (VoltCell delay). Supplier review on 10 March.
+- Wi-Fi drop-outs in the test hall still unresolved (see Mei's mail).
+- Action: Mei to add MQTT reconnect backoff by 13 March.
+- Oslo network survey moved to 14 April.
+
+Arjun
+

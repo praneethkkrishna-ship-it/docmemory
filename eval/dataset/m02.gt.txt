@@ -1,0 +1,4 @@
+EXPENSE CLAIM
+Employee: Rahul Mehta
+Purpose: train to Manchester client workshop
+Amount: 86.40

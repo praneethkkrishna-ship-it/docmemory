@@ -1,0 +1,24 @@
+From: Mei Tanaka <mei.tanaka@northwind.example>
+To: Beacon Team <beacon@northwind.example>
+Subject: Beacon test hall: drones lose connection between access points
+Date: Mon, 02 Mar 2026 09:40:00 +0000
+Message-ID: <a36994bac42d1cf8@northwind.example>
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+MIME-Version: 1.0
+
+Hi all,
+
+In last week's test-hall runs the Beacon drones repeatedly lost their Wi-Fi c=
+onnection for several seconds when flying from one aisle to the next. Logs sh=
+ow the drone stays attached to the access point it started on until the signa=
+l is very weak, then does a full re-authentication. During the gap the MQTT s=
+ession drops and the drone hovers, which costs battery.
+
+We have not found the cause yet. The Oslo customer network will have the same=
+ layout, so we need a fix before the May go-live.
+
+Ideas welcome - has anyone seen this before?
+
+Mei
+Software Lead, Beacon

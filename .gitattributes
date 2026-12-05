@@ -1,0 +1,12 @@
+* text=auto
+*.sh text eol=lf
+Dockerfile text eol=lf
+*.mbox -text
+*.eml -text
+*.wav binary
+*.png binary
+*.jpg binary
+*.pdf binary
+*.pptx binary
+*.docx binary
+*.xlsx binary

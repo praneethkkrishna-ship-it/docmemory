@@ -1,0 +1,11 @@
+Supplier review meeting for the Beacon program, tenth of March twenty twenty six.
+This is Arjun Mehta, program lead. With me are Sofia Rossi from procurement and Mei Tanaka from software.
+Sofia, please start with the battery situation.
+Thanks Arjun. VoltCell has now missed two sample dates. Their latest promise is mid April, which is after our qualification window. Ampere Energy can deliver qualified packs within three weeks. Ampere costs forty nine euros per pack instead of forty one, so about eight euros more per drone battery.
+Mei, any technical concern with Ampere?
+No. Ampere's cells have the same connector and a slightly higher capacity, so flight time improves by around six percent. Firmware needs only a new battery profile.
+Then the decision is: we switch the Beacon battery supplier from VoltCell to Ampere Energy, effective today. The reason is schedule risk. We cannot miss the Oslo go-live in May, and the extra cost is covered by the battery budget underspend in Q1.
+Action items. Sofia will sign the Ampere purchase order by thirteenth of March. Mei will add the Ampere battery profile to the firmware by twentieth of March. I will inform Halden Logistics about the change this week.
+One more topic. Mei, the Wi-Fi drop-outs in the test hall. Any progress?
+Not yet. We think the drones stick to the first access point too long. We will ask the network team for help.
+Okay. That's all, thank you everyone.

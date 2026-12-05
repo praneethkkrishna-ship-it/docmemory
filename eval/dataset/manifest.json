@@ -1,0 +1,164 @@
+{
+  "version": 1,
+  "description": "DocMemory evaluation set (synthetic, exact labels)",
+  "samples": [
+    {
+      "id": "p01",
+      "category": "printed",
+      "file": "p01.png",
+      "ground_truth": "p01.gt.txt",
+      "notes": "clean, font times.ttf"
+    },
+    {
+      "id": "p02",
+      "category": "printed",
+      "file": "p02.png",
+      "ground_truth": "p02.gt.txt",
+      "notes": "clean, font arial.ttf"
+    },
+    {
+      "id": "p03",
+      "category": "printed",
+      "file": "p03.png",
+      "ground_truth": "p03.gt.txt",
+      "notes": "clean, font consola.ttf"
+    },
+    {
+      "id": "h01",
+      "category": "handwritten",
+      "file": "h01.jpg",
+      "ground_truth": "h01.gt.txt",
+      "notes": "SYNTHETIC handwriting-style font Inkfree.ttf with jitter - not real handwriting"
+    },
+    {
+      "id": "h02",
+      "category": "handwritten",
+      "file": "h02.jpg",
+      "ground_truth": "h02.gt.txt",
+      "notes": "SYNTHETIC handwriting-style font segoepr.ttf with jitter - not real handwriting"
+    },
+    {
+      "id": "h03",
+      "category": "handwritten",
+      "file": "h03.jpg",
+      "ground_truth": "h03.gt.txt",
+      "notes": "SYNTHETIC handwriting-style font segoesc.ttf with jitter - not real handwriting"
+    },
+    {
+      "id": "m01",
+      "category": "mixed",
+      "file": "m01.png",
+      "ground_truth": "m01.gt.txt",
+      "notes": "printed labels + handwriting-style values (synthetic)"
+    },
+    {
+      "id": "m02",
+      "category": "mixed",
+      "file": "m02.png",
+      "ground_truth": "m02.gt.txt",
+      "notes": "printed labels + handwriting-style values (synthetic)"
+    },
+    {
+      "id": "m03",
+      "category": "mixed",
+      "file": "m03.png",
+      "ground_truth": "m03.gt.txt",
+      "notes": "printed labels + handwriting-style values (synthetic)"
+    },
+    {
+      "id": "d01",
+      "category": "degraded",
+      "file": "d01.png",
+      "ground_truth": "d01.gt.txt",
+      "notes": "font times.ttf, degradation=blur_noise"
+    },
+    {
+      "id": "d02",
+      "category": "degraded",
+      "file": "d02.png",
+      "ground_truth": "d02.gt.txt",
+      "notes": "font georgia.ttf, degradation=rotate_lowcontrast"
+    },
+    {
+      "id": "d03",
+      "category": "degraded",
+      "file": "d03.jpg",
+      "ground_truth": "d03.gt.txt",
+      "notes": "font cour.ttf, degradation=jpeg_speckle"
+    }
+  ],
+  "queries": [
+    {
+      "q": "boiler pressure valve",
+      "relevant": [
+        "p01"
+      ]
+    },
+    {
+      "q": "rare manuscripts archive",
+      "relevant": [
+        "p02"
+      ]
+    },
+    {
+      "q": "lentil soup cumin",
+      "relevant": [
+        "p03"
+      ]
+    },
+    {
+      "q": "postcard Lisbon tulips",
+      "relevant": [
+        "h01"
+      ]
+    },
+    {
+      "q": "smoke alarm batteries",
+      "relevant": [
+        "h02"
+      ]
+    },
+    {
+      "q": "centrifuge titration buffer",
+      "relevant": [
+        "h03"
+      ]
+    },
+    {
+      "q": "knee pain penicillin",
+      "relevant": [
+        "m01"
+      ]
+    },
+    {
+      "q": "Manchester workshop expense",
+      "relevant": [
+        "m02"
+      ]
+    },
+    {
+      "q": "tripod telephoto lens",
+      "relevant": [
+        "m03"
+      ]
+    },
+    {
+      "q": "water pump allotment",
+      "relevant": [
+        "d01"
+      ]
+    },
+    {
+      "q": "dishwasher warranty",
+      "relevant": [
+        "d02"
+      ]
+    },
+    {
+      "q": "bridge corrosion girders",
+      "relevant": [
+        "d03"
+      ]
+    }
+  ]
+}
