@@ -36,7 +36,7 @@ Google Gemini (`google-genai`) · Docker Compose.
 | Q&A agent that knows the DB schema | **Implemented, tested** | Tools: `run_sql` (sandboxed, read-only), `search_memory` (hybrid), `read_passage`. Answers run as background jobs. Citations are validated and invented ones are removed. |
 | Engine choice in the UI (Haystack/Gemini, Tesseract/Gemini) | **Implemented, tested** | Settings page plus a per-question selector on Ask. No silent fallback. |
 | Per-user isolation | **Implemented, tested** | JWT. Every query filters by owner, and the SQL sandbox enforces this at the database level as well (§2.4). |
-| Evaluation | **Implemented, run (Haystack)** | §6. The Gemini column has not been run, to save the free-tier quota. |
+| Evaluation | **Implemented, run (Haystack, 4 of 14 questions: 4 passed)** | §6. The other 10 questions and the Gemini column have not been run yet. |
 | Docker Compose (app + Postgres + Ollama + model pull) | **Written, YAML validated, not built** | CPU virtualization is disabled in this PC's firmware, so Docker cannot run here. |
 | Streamlit front end | **Implemented, deployed on Streamlit Community Cloud** | `streamlit_app/`: password sign-in, Ask, Sources (upload), Knowledge, Discoveries, Search, Insights, Settings. Calls the Echo API, so the processing (Haystack/Ollama) stays on your server. |
 | Cloud deployment | **Deployed: Streamlit Cloud front end + backend reached over HTTPS through a Cloudflare tunnel** | The backend (FastAPI, PostgreSQL, Ollama, Whisper) runs on the project PC; Streamlit Cloud signs in to it over HTTPS. A permanent server setup (Docker Compose + Caddy) is written and documented. See [docs/DEPLOY_STREAMLIT.md](docs/DEPLOY_STREAMLIT.md). |
@@ -240,7 +240,24 @@ It never estimates: failures and timeouts count as failures.
 $env:ECHO_EMAIL="you@example.com"; $env:ECHO_PASSWORD="..."; & "$HOME\docmemory-dev\venv\Scripts\python.exe" eval\echo_eval.py --engine haystack
 ```
 
-EVAL_RESULTS_PLACEHOLDER
+**Results: Haystack engine (local `qwen3.5:2b` on a laptop CPU), run 6 Dec 2026**
+
+Because local answers take minutes on CPU, this run covers 4 of the 14 questions, one per question type:
+a fact from a PDF (f1), a spec detail (t1), spreadsheet numbers that need SQL (s1) and an unanswerable
+question (u1). Full per-question output: [eval/results_haystack/echo_haystack.md](eval/results_haystack/echo_haystack.md).
+
+| Metric | Result |
+|---|---|
+| Questions passed | **4 / 4** (no failures or timeouts) |
+| Keyword recall (required facts present) | 1.00 |
+| Expected source cited | 1.00 |
+| Citation precision (cited sources that are expected) | 0.61 |
+| Answer sentences with a citation | 0.48 |
+| Invented citations | 0 |
+| Correct "not in memory" refusal (u1) | 1.00 |
+| Median latency | 845 s (includes time queued behind other answers on the single CPU model slot) |
+
+The 10 remaining questions and the Gemini column have not been run yet.
 
 The original OCR evaluation (Tesseract vs. Gemini correction, CER/WER on 12 labelled scans) is still available:
 `eval/run_eval.py`, with results in [eval/results/report.md](eval/results/report.md). With `gemini-3.5-flash`, the

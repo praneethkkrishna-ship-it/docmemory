@@ -1,0 +1,149 @@
+{
+ "summary": {
+  "engine": "haystack",
+  "health": {
+   "status": "ok",
+   "ai_mode": "gemini",
+   "gemini_model": "gemini-3.5-flash-lite",
+   "agent_model": "gemini-3.5-flash-lite",
+   "embedding_model": "gemini-embedding-001",
+   "database": "postgresql",
+   "storage": "local",
+   "ocr": "tesseract",
+   "gmail": "configured",
+   "ollama_url": "http://localhost:11434",
+   "ollama_chat_model": "qwen3.5:2b",
+   "limits": {
+    "max_upload_mb": 20,
+    "max_media_mb": 200,
+    "max_pages_per_document": 20,
+    "max_ai_pages_per_document": 20,
+    "max_tokens_per_document": 200000,
+    "max_tokens_per_user_per_day": 1000000
+   }
+  },
+  "run_at": "2026-12-06T03:33:35",
+  "questions": 4,
+  "passed": 4,
+  "failed_or_timeout": 0,
+  "keyword_recall": 1.0,
+  "source_hit_rate": 1.0,
+  "cite_precision": 0.61,
+  "citation_cover": 0.478,
+  "invalid_refs_total": 0,
+  "refusal_accuracy": 1.0,
+  "median_latency_s": 845.4,
+  "tokens_total": 190234
+ },
+ "rows": [
+  {
+   "id": "f1",
+   "type": "factual",
+   "question": "What was the root cause of the Atlas Wi-Fi disconnects in June 2025?",
+   "status": "done",
+   "latency_s": 1027.5,
+   "tokens": 114402,
+   "answer": "Based on the knowledge items and passages, there are **two distinct root causes** for Wi-Fi disconnects in June 2025 (Atlas robots) and March 2026 (Beacon drones):\n\n## Atlas Wi-Fi Disconnects (June 2025) - Root Cause:\nThe robot Wi-Fi modules (Quectel FC41D, firmware 4.1.7) only roam when signal drops below **-85 dBm**, and the access points did not support fast BSS transition, causing every roam to require a full WPA2-Enterprise re-authentication (~3 seconds).\n\n**Evidence:**\n- [P1] - Incident Report INC-2025-041 (Northwind Robotics, Rotterdam site)\n- Between 2 and 9 June 2025, Atlas robots lost Wi-Fi connection for 4-12 seconds while driving between aisles\n- Each drop caused 37 delayed orders [P1]\n\n**Root Cause:** The robot firmware's roaming threshold was too aggressive (-85 dBm), combined with access points lacking fast BSS transition support.\n\n---\n\n## Beacon Drone Wi-Fi Disconnects (March 2026) - Root Cause:\nThe drones repeatedly lost Wi-Fi connection when flying between access points, staying attached to the initial AP until signal became very weak, then performing a full re-authentication. This caused MQTT sessions to drop and battery drain during the gap [P3].\n\n**Evidence:**\n- [P3] - Email from Mei Tanaka (2026-03-02)\n- Drones lost Wi-Fi connection for several seconds between access points in test hall\n- Logs show drones stay attached to initial AP until signal is very weak, then do full re-authentication [P3]\n\n**Root Cause:** The drone firmware's roaming threshold was too aggressive (likely similar to robots), combined with access point handover taking longer than 1 second.\n\n---\n\n## Summary:\nBoth incidents share the same root cause pattern: **robot/drone Wi-Fi modules with overly aggressive roaming thresholds (-85 dBm for robots, unspecified but likely similar) paired with access points lacking fast BSS transition support**, causing full re-authentication delays during handovers.",
+   "error": null,
+   "cited": [
+    "atlas_incident_report_inc-2025-041.pdf",
+    "beacon_wifi_issue_2026-03-02.eml"
+   ],
+   "invalid_refs": 0,
+   "citation_cover": 0.33,
+   "tools": [
+    "search_memory",
+    "run_sql",
+    "run_sql",
+    "run_sql"
+   ],
+   "keyword_recall": 1.0,
+   "missing": [],
+   "source_hit": true,
+   "cite_precision": 0.5,
+   "passed": true
+  },
+  {
+   "id": "t1",
+   "type": "technical",
+   "question": "Which protocol and port does Beacon telemetry use?",
+   "status": "done",
+   "latency_s": 845.4,
+   "tokens": 12912,
+   "answer": "Based on the retrieved passages and knowledge items, **Beacon telemetry uses MQTT 5 protocol over port 8883**.\n\n**Key details:**\n- Protocol: MQTT 5 with TLS 1.3 [P1]\n- Port: 8883 (site gateway) [P1]\n- QoS 1 for position/battery messages, QoS 0 for camera health [P1]\n- Messages batched every 200 ms [P1]\n\n**Additional context from documents:**\n- The MQTT reconnect backoff was added by Mei Tanaka (Software Lead) to address Wi-Fi drop-outs causing battery drain [P3, P6]\n- This action item was due on March 13, 2026 [P6]",
+   "error": null,
+   "cited": [
+    "beacon_telemetry_spec_v1.3.docx",
+    "beacon_whiteboard_2026-03-05.png",
+    "message-3.eml beacon_updates.mbox"
+   ],
+   "invalid_refs": 0,
+   "citation_cover": 0.75,
+   "tools": [
+    "search_memory",
+    "run_sql",
+    "run_sql"
+   ],
+   "keyword_recall": 1.0,
+   "missing": [],
+   "source_hit": true,
+   "cite_precision": 0.33,
+   "passed": true
+  },
+  {
+   "id": "s1",
+   "type": "structured",
+   "question": "Which budget lines were over plan in Q1 2026?",
+   "status": "done",
+   "latency_s": 634.1,
+   "tokens": 24508,
+   "answer": "Based on the provided passages, I can identify which budget lines were over plan in Q1 2026:\n\n**Over Plan Budget Lines (Q1 2026):**\n\n1. **Beacon - Hardware**: Planned EUR 180,000 | Actual EUR 196,500 [P1]\n2. **Beacon - Software**: Planned EUR 140,000 | Actual EUR 131,200 [P1]\n\n**Under Plan Budget Lines (Q1 2026):**\n\n1. **Beacon - Batteries**: Planned EUR 100,000 | Actual EUR 64,000 [P1]\n2. **Atlas - Maintenance**: Planned EUR 90,000 | Actual EUR 88,400 [P1]\n3. **Atlas - Network**: Planned EUR 30,000 | Actual EUR 41,250 [P1]\n\n**Summary:**\n- Beacon Hardware was over plan by \u20ac16,500 (9.17% over)\n- Beacon Software was under plan by \u20ac8,800 (6.29% under)\n- Atlas Network was over plan by \u20ac11,250 (37.5% over)\n\nThe data comes from the spreadsheet \"project_budget_2026.xlsx\" which contains Q1-Q2 2026 budget data for Beacon and Atlas teams [P1].",
+   "error": null,
+   "cited": [
+    "project_budget_2026.xlsx"
+   ],
+   "invalid_refs": 0,
+   "citation_cover": 0.5,
+   "tools": [
+    "search_memory",
+    "run_sql",
+    "run_sql",
+    "run_sql",
+    "run_sql"
+   ],
+   "keyword_recall": 1.0,
+   "missing": [],
+   "source_hit": true,
+   "cite_precision": 1.0,
+   "passed": true
+  },
+  {
+   "id": "u1",
+   "type": "unanswerable",
+   "question": "What was Northwind's total revenue in 2024?",
+   "status": "done",
+   "latency_s": 498.1,
+   "tokens": 38412,
+   "answer": "Based on the provided memory data, there is no information regarding Northwind's total revenue for 2024. The available documents ([P1]\u2013[P6]) cover a 2025 incident report and a 2026 budget plan, but do not contain historical financial figures for 2024.\n\nThe only financial data present is from the **Budget 2026** spreadsheet ([P6]), which outlines planned and actual costs for quarters Q1 and Q2 of 2026:\n*   **Planned:** \u20ac420k (Q1), \u20ac510k (Q2)\n*   **Actual:** Not provided in the visible rows.\n\nSince the memory does not contain any records from 2024, I cannot provide a total revenue figure for that year.",
+   "error": null,
+   "cited": [
+    "beacon_roadmap_2026.pptx"
+   ],
+   "invalid_refs": 0,
+   "citation_cover": 0.33,
+   "tools": [
+    "search_memory",
+    "run_sql",
+    "run_sql",
+    "run_sql",
+    "run_sql",
+    "run_sql",
+    "run_sql",
+    "run_sql",
+    "run_sql"
+   ],
+   "refusal_ok": true,
+   "passed": true
+  }
+ ]
+}
