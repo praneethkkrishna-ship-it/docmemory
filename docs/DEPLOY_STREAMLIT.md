@@ -15,6 +15,30 @@ control. The Streamlit app is the cloud front end that people use.
 Gemini is used only when a user switches to it in Settings, or picks it for a single question. The defaults below
 keep everyone on Haystack + Tesseract.
 
+## 0. Quick option: backend on your own PC + Cloudflare tunnel (how it is deployed now)
+
+No server needed: the backend keeps running on the PC where it already works, and a Cloudflare quick tunnel
+gives it a public HTTPS address. Good for a demo; it only works while the PC is on and the tunnel runs.
+
+1. In `.env`, turn off self-registration and allow many sign-ins from one address (every visitor reaches the
+   backend through the tunnel, so they share one IP; the per-account lockout still applies):
+   ```ini
+   ALLOW_REGISTRATION=false
+   LOGIN_MAX_FAILURES_PER_IP=200
+   ```
+   Restart the backend.
+2. Install and start the tunnel (no Cloudflare account needed):
+   ```powershell
+   winget install --id Cloudflare.cloudflared -e
+   & "C:\Program Files (x86)\cloudflared\cloudflared.exe" tunnel --no-autoupdate --url http://localhost:8000
+   ```
+   It prints an address like `https://<random-words>.trycloudflare.com`. Check `<address>/api/health`.
+3. Deploy the Streamlit app as in §2 below, with the secret `ECHO_API_URL = "https://<random-words>.trycloudflare.com"`.
+4. Keep the PC awake (Settings → Power → Sleep: Never while plugged in). If the tunnel restarts, it gets a new
+   address: update the secret in Streamlit (⋮ → Settings → Secrets) and reboot the app.
+
+Connect Gmail on `http://localhost:8000` on that PC (the OAuth redirect URI stays the localhost one).
+
 ## 1. Backend on a server
 
 You need a Linux VM with Docker, at least 4 vCPU and 16 GB RAM (more vCPU, or a GPU, makes local answers faster),

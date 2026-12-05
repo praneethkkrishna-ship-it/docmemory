@@ -29,7 +29,7 @@ Google Gemini (`google-genai`) · Docker Compose.
 | Ingest PDF, PPTX, DOCX, TXT/MD | **Implemented, tested, run locally** | pypdfium2, python-pptx (slides + speaker notes), python-docx (paragraphs + tables). |
 | Ingest Excel / CSV reports | **Implemented, tested, run locally** | openpyxl. Every sheet becomes a **dataset** whose rows are stored as JSONB and are queryable with SQL by the agent, plus a text rendering for search. |
 | Ingest e-mail: `.eml`, `.mbox`, attachments | **Implemented, tested, run locally** | Each message is a source. Attachments become child sources and go through the same pipeline. |
-| **Gmail integration** (OAuth 2.0, read-only) | **Implemented, tested with a fake Gmail API** | 6 tests: PKCE, sealed state, encrypted refresh token, de-duplication, user scoping, disconnect. **Not run against a real mailbox yet.** That needs a Google OAuth client, which only the account owner can create (§4.3). |
+| **Gmail integration** (OAuth 2.0, read-only) | **Implemented, tested, run against a real mailbox** | 8 tests with a fake Gmail API: PKCE, sealed state, browser-bound callback, encrypted refresh token, de-duplication, user scoping, revoked grant, disconnect. A real Gmail sync imported 10 messages, all searchable and cited in answers. |
 | Meeting recordings (WAV, MP3, M4A, MP4, WebM, OGG) | **Implemented, run locally** | Haystack engine: faster-whisper `base` transcribed the 108 s sample in 11 s on CPU. Gemini engine: speaker-labelled transcript with title and summary. Transcripts are split into ~3-minute timestamped passages. |
 | Knowledge extraction (decisions, issues, risks, facts, action items, entities) | **Implemented, tested, run locally with Haystack** | JSON-schema-constrained output. Each item cites the passage it came from. |
 | Forgotten-knowledge discovery & conflicts | **Implemented, tested** | Semantic candidates are judged by the LLM as `similar_problem`, `same_topic`, `contradicts` or `updates`. An `updates` link marks the older decision as superseded. |
@@ -38,8 +38,8 @@ Google Gemini (`google-genai`) · Docker Compose.
 | Per-user isolation | **Implemented, tested** | JWT. Every query filters by owner, and the SQL sandbox enforces this at the database level as well (§2.4). |
 | Evaluation | **Implemented, run (Haystack)** | §6. The Gemini column has not been run, to save the free-tier quota. |
 | Docker Compose (app + Postgres + Ollama + model pull) | **Written, YAML validated, not built** | CPU virtualization is disabled in this PC's firmware, so Docker cannot run here. |
-| Streamlit front end | **Implemented, tested headless against the local backend** | `streamlit_app/`: password sign-in, Ask, Sources (upload), Knowledge, Discoveries, Search, Insights, Settings. Calls the Echo API, so the processing (Haystack/Ollama) stays on your server. |
-| Cloud deployment (Streamlit Cloud + backend VM with HTTPS) | **Ready, not yet deployed** | [docs/DEPLOY_STREAMLIT.md](docs/DEPLOY_STREAMLIT.md). Needs your GitHub, Streamlit and server accounts. |
+| Streamlit front end | **Implemented, deployed on Streamlit Community Cloud** | `streamlit_app/`: password sign-in, Ask, Sources (upload), Knowledge, Discoveries, Search, Insights, Settings. Calls the Echo API, so the processing (Haystack/Ollama) stays on your server. |
+| Cloud deployment | **Deployed: Streamlit Cloud front end + backend reached over HTTPS through a Cloudflare tunnel** | The backend (FastAPI, PostgreSQL, Ollama, Whisper) runs on the project PC; Streamlit Cloud signs in to it over HTTPS. A permanent server setup (Docker Compose + Caddy) is written and documented. See [docs/DEPLOY_STREAMLIT.md](docs/DEPLOY_STREAMLIT.md). |
 | Mocks | **Tests only** | `tests/fakes.py` (FakeAI) and `FakeGmail` are injected explicitly in tests. Production code has no mock path. |
 
 ## 2. Architecture
@@ -337,4 +337,10 @@ Dockerfile · docker-compose.yml · .env.example
   same work never runs twice at once. You can retry it with **Re-analyse**.
 - Gmail is pull-based (Sync button). There is no push notification or watch subscription yet.
 - Full-text search uses English stemming.
-- JWTs are stored in `sessionStorage`. There is no refresh token or server-side revocation list.
+- JWTs are stored in `sessionStorage`; there is no refresh token. Sign-out and password changes revoke all of a
+  user's tokens (per-user token version).
+- The current cloud deployment depends on the project PC: the Streamlit app works only while that PC, its
+  backend and the tunnel are running, and a quick tunnel gets a new address when restarted (update the
+  `ECHO_API_URL` secret). The VM setup in docs/DEPLOY_STREAMLIT.md removes this dependency.
+- Answers on the local engine take a few minutes on CPU. While a question is answered, background extraction
+  pauses so the answer is not slowed down further.

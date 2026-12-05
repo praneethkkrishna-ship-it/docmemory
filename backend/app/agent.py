@@ -309,6 +309,22 @@ def _normalize_cites(answer: str) -> str:
     return _PAREN_REFS.sub(lambda m: "[" + m.group(1) + "]", answer)
 
 
+_BARE_REF = re.compile(r"\bP\d+\b")
+
+
+def _bracket_bare_refs(answer: str, known) -> str:
+    """Outside existing [..] citations, a bare "P3" that names a passage retrieved for this answer
+    ("From P3 (budget.xlsx)") becomes [P3]. Unknown P-numbers are left as plain text."""
+    out, pos = [], 0
+    for m in _CITE.finditer(answer):
+        seg = answer[pos:m.start()]
+        out.append(_BARE_REF.sub(lambda b: f"[{b.group(0)}]" if b.group(0) in known else b.group(0), seg))
+        out.append(m.group(0))
+        pos = m.end()
+    out.append(_BARE_REF.sub(lambda b: f"[{b.group(0)}]" if b.group(0) in known else b.group(0), answer[pos:]))
+    return "".join(out)
+
+
 def finalize_citations(answer: str, refs: RefTable) -> tuple[str, list[dict], list[str]]:
     used, invalid = [], []
 
@@ -323,7 +339,7 @@ def finalize_citations(answer: str, refs: RefTable) -> tuple[str, list[dict], li
                 invalid.append(r)
         return f"[{', '.join(keep)}]" if keep else ""
 
-    text = _CITE.sub(fix, _normalize_cites(answer))
+    text = _CITE.sub(fix, _bracket_bare_refs(_normalize_cites(answer), refs.cites))
     return text, [refs.cites[r] for r in used], invalid
 
 

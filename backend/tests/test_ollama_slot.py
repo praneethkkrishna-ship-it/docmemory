@@ -91,3 +91,11 @@ def test_loose_citations_from_small_models_are_normalized():
     assert _normalize_cites("see passages P2 and P3.") == "see [P2, P3]."
     assert _normalize_cites("over plan (P1, P4).") == "over plan [P1, P4]."
     assert _normalize_cites("already [P1] fine") == "already [P1] fine"
+
+
+def test_bare_refs_to_retrieved_passages_become_citations():
+    from app.agent import _bracket_bare_refs, _normalize_cites
+
+    known = {"P1": {}, "P2": {}}
+    text = _bracket_bare_refs(_normalize_cites("From P1 (budget.xlsx): over plan. See [P2]. P9 is unknown."), known)
+    assert text == "From [P1] (budget.xlsx): over plan. See [P2]. P9 is unknown."
