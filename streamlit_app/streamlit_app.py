@@ -39,10 +39,25 @@ st.set_page_config(page_title="Echo - organizational memory", page_icon="◎", l
 def api_base() -> str:
     url = ""
     try:
-        url = st.secrets.get("ECHO_API_URL", "")
+        sec = st.secrets.to_dict()
+        for k, v in sec.items():  # top-level key, any case
+            if k.lower() == "echo_api_url" and isinstance(v, str):
+                url = v
+        if not url:  # also accept it inside a [section]
+            for v in sec.values():
+                if isinstance(v, dict):
+                    for k2, v2 in v.items():
+                        if k2.lower() == "echo_api_url" and isinstance(v2, str):
+                            url = v2
     except Exception:  # no secrets file
         pass
-    url = (url or os.environ.get("ECHO_API_URL") or "http://localhost:8000").rstrip("/")
+    url = (url or os.environ.get("ECHO_API_URL") or "").strip().strip('"').rstrip("/")
+    if not url:
+        if os.environ.get("HOSTNAME", "").startswith("streamlit") or os.path.isdir("/mount/src"):
+            st.error('The ECHO_API_URL secret is not set. In Streamlit Cloud open the app\'s ⋮ → Settings → '
+                     'Secrets, add the line  ECHO_API_URL = "https://your-backend-address"  and save.')
+            st.stop()
+        url = "http://localhost:8000"  # local development
     host = urlparse(url).hostname or ""
     if urlparse(url).scheme != "https" and host not in ("localhost", "127.0.0.1", "::1"):
         st.error("ECHO_API_URL must use HTTPS (passwords would otherwise travel unencrypted).")
