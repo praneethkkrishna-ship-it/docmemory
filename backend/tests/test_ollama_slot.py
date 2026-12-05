@@ -65,3 +65,20 @@ def test_slot_limits_parallel_calls():
     for t in ts:
         t.join(5)
     assert peak[0] == 2
+
+
+def test_background_waits_while_an_answer_is_in_progress():
+    slot = PrioritySlot(1)
+    done = threading.Event()
+
+    def background():
+        with slot:
+            done.set()
+
+    slot.begin_priority()                  # an answer is between two of its model calls
+    t = threading.Thread(target=background)
+    t.start()
+    assert not done.wait(0.2)              # the slot is free, but background work stays paused
+    slot.end_priority()
+    assert done.wait(2)
+    t.join(2)

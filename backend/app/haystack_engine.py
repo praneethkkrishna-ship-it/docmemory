@@ -69,7 +69,17 @@ class PrioritySlot:
         self.n = max(1, n)
         self._busy = 0
         self._waiting_hi = 0
+        self._hi_sessions = 0  # answers in progress: background calls wait even between their model calls
         self._cv = threading.Condition()
+
+    def begin_priority(self):
+        with self._cv:
+            self._hi_sessions += 1
+
+    def end_priority(self):
+        with self._cv:
+            self._hi_sessions -= 1
+            self._cv.notify_all()
 
     def __enter__(self):
         hi = _priority.get()
@@ -77,7 +87,7 @@ class PrioritySlot:
             if hi:
                 self._waiting_hi += 1
             try:
-                while self._busy >= self.n or (not hi and self._waiting_hi):
+                while self._busy >= self.n or (not hi and (self._waiting_hi or self._hi_sessions)):
                     self._cv.wait()
             finally:
                 if hi:
@@ -94,11 +104,16 @@ class PrioritySlot:
 
 @contextlib.contextmanager
 def ollama_priority():
-    """Marks the model calls made inside this block (in this thread / context) as high priority."""
+    """Marks the model calls made inside this block (in this thread / context) as high priority, and
+    keeps background model calls paused until the block ends (also between the agent's steps, so a
+    multi-step answer is not interleaved with minutes-long extraction calls that evict its prompt cache)."""
+    slot = ollama_slot()
     token = _priority.set(True)
+    slot.begin_priority()
     try:
         yield
     finally:
+        slot.end_priority()
         _priority.reset(token)
 
 
