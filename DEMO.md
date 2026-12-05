@@ -31,7 +31,7 @@ Point out: every source is stored in PostgreSQL, split into passages and searcha
 ## 4. Knowledge: what Echo extracted (1 min)
 
 **Knowledge** lists decisions, issues, risks, facts and action items, each linked to the passage it came from.
-Show the battery-supplier decision: VoltCell in January, replaced by Ampere in the March meeting.
+Show the decisions and action items. (The VoltCell -> Ampere reversal is best shown through the Ask answer.)
 
 ## 5. Discoveries: forgotten knowledge (1 min)
 
@@ -46,9 +46,14 @@ Open the saved answers:
 |---|---|
 | What was the root cause of the Atlas Wi-Fi disconnects, and how was it fixed? | Answer from a PDF, cited |
 | Have we seen Wi-Fi disconnect problems like Beacon's before? How were they fixed? | Forgotten solution |
-| Which budget lines were over plan in Q1 2026? | The agent writes **SQL over the Excel rows** |
-| Why did we change the Beacon battery supplier, and who decided? | Reversed decision, from the meeting recording |
-| What open action items does Mei Tanaka have? | Action items across sources |
+| Which budget lines were over plan in Q1 2026? | Numbers from the Excel sheet, cited (use the newest answer). The full answer is Beacon Hardware +EUR 16,500 **and Atlas Network +EUR 11,250**; the small local model may list only the first |
+| Why did we change the Beacon battery supplier, and who decided? | Reversed decision VoltCell -> Ampere, from the meeting recording and roadmap |
+
+Best moment: the Wi-Fi history answer. It connects a new problem to a fix from a year earlier that the
+new team did not know about, and cites both sources.
+
+Be honest about the engine: it is a 2-billion-parameter model on a laptop CPU, so answers take minutes and can
+miss details. The same app with the Gemini engine (one switch in Settings) is faster and more complete.
 
 Click a citation to open the exact passage. Then show the live answer from step 2.
 
