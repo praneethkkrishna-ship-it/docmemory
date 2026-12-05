@@ -169,18 +169,18 @@ Details, GPU, VM sizing and cloud steps: [docs/ENGINES_AND_DOCKER.md](docs/ENGIN
 
 ### 4.2 Windows without Docker (how this project is run today)
 
-The project has its own PostgreSQL 18 instance on port **5433** (data in `C:\Users\prane\docmemory-dev\pgdata`,
-outside OneDrive), a venv in `C:\Users\prane\docmemory-dev\venv`, Tesseract 5.4 and Ollama 0.40 with
+The project has its own PostgreSQL 18 instance on port **5433** (data in `$HOME\docmemory-dev\pgdata`,
+outside any synced folder such as OneDrive), a venv in `$HOME\docmemory-dev\venv`, Tesseract 5.4 and Ollama 0.40 with
 `qwen3.5:2b` and `nomic-embed-text`.
 
 Start the database:
 ```powershell
-& "C:\Program Files\PostgreSQL\18\bin\pg_ctl.exe" -D C:\Users\prane\docmemory-dev\pgdata -l C:\Users\prane\docmemory-dev\postgres.log start
+& "C:\Program Files\PostgreSQL\18\bin\pg_ctl.exe" -D $HOME\docmemory-dev\pgdata -l $HOME\docmemory-dev\postgres.log start
 ```
 
 Start the app (UI and API on http://localhost:8000):
 ```powershell
-cd backend; C:\Users\prane\docmemory-dev\venv\Scripts\python.exe -m alembic upgrade head; $env:FRONTEND_DIST="..\frontend\dist"; C:\Users\prane\docmemory-dev\venv\Scripts\python.exe -m uvicorn app.main:app --port 8000 --no-access-log; cd ..
+cd backend; & "$HOME\docmemory-dev\venv\Scripts\python.exe" -m alembic upgrade head; $env:FRONTEND_DIST="..\frontend\dist"; & "$HOME\docmemory-dev\venv\Scripts\python.exe" -m uvicorn app.main:app --port 8000 --no-access-log; cd ..
 ```
 
 Rebuild the UI after frontend changes:
@@ -237,7 +237,7 @@ questions. `eval/echo_eval.py` asks them through the real API with the chosen en
 It never estimates: failures and timeouts count as failures.
 
 ```powershell
-$env:ECHO_EMAIL="you@example.com"; $env:ECHO_PASSWORD="..."; C:\Users\prane\docmemory-dev\venv\Scripts\python.exe eval\echo_eval.py --engine haystack
+$env:ECHO_EMAIL="you@example.com"; $env:ECHO_PASSWORD="..."; & "$HOME\docmemory-dev\venv\Scripts\python.exe" eval\echo_eval.py --engine haystack
 ```
 
 EVAL_RESULTS_PLACEHOLDER
@@ -249,7 +249,7 @@ error rate across all categories went from 4.8% CER / 18.1% WER (raw Tesseract) 
 ## 7. Tests
 
 ```powershell
-cd backend; $env:TEST_DATABASE_URL="postgresql+psycopg://docmemory@localhost:5433/docmemory_test"; C:\Users\prane\docmemory-dev\venv\Scripts\python.exe -m pytest -q; cd ..
+cd backend; $env:TEST_DATABASE_URL="postgresql+psycopg://docmemory@localhost:5433/docmemory_test"; & "$HOME\docmemory-dev\venv\Scripts\python.exe" -m pytest -q; cd ..
 ```
 
 | File | Covers |

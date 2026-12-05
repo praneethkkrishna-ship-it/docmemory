@@ -70,7 +70,7 @@ that address, and Gmail is connected there (see below).
 To try it locally first:
 
 ```powershell
-cd streamlit_app; $env:ECHO_API_URL="http://localhost:8000"; C:\Users\prane\docmemory-dev\venv\Scripts\python.exe -m streamlit run streamlit_app.py
+cd streamlit_app; $env:ECHO_API_URL="http://localhost:8000"; & "$HOME\docmemory-dev\venv\Scripts\python.exe" -m streamlit run streamlit_app.py
 ```
 
 ## Security of this setup
