@@ -67,7 +67,8 @@ def call(method: str, path: str, *, json=None, files=None, params=None, auth=Tru
         r = requests.request(method, f"{BASE}/api{path}", json=json, files=files, params=params, headers=headers,
                              timeout=timeout)
     except requests.RequestException:
-        raise ApiError(0, "The Echo backend is unreachable.") from None
+        raise ApiError(0, f"The Echo backend at {BASE} is unreachable. Check the ECHO_API_URL secret "
+                          "and that the backend (and its tunnel) is running.") from None
     if r.status_code == 401 and auth:
         sign_out(server=False, reason="Your session ended. Please sign in again.")
         st.rerun()
