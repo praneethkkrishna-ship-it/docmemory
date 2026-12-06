@@ -9,3 +9,4 @@ frontend/dist/
 .streamlit/secrets.toml
 **/.streamlit/secrets.toml
 *.local.toml
+demo/demo_account.txt

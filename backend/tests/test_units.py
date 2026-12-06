@@ -110,8 +110,15 @@ def test_validate_size_limit(monkeypatch):
         validate_upload(b"%PDF-" + b"0" * (1024 * 1024 + 1), "big.pdf")
 
 
-def test_validate_uses_content_not_name():
-    assert validate_upload(make_png(), "notes.txt") == ("image", "image/png")  # content wins over the name
+def test_validate_needs_supported_matching_type():
+    with pytest.raises(UploadRejected, match="not a valid .txt"):
+        validate_upload(make_png(), "notes.txt")  # renamed file: content must match the extension
+    assert validate_upload(make_png(), "photo.PNG") == ("image", "image/png")
+    for name in ("photo.gif", "archive.zip", "script.js", "page.html", "noextension"):
+        with pytest.raises(UploadRejected, match="not supported"):
+            validate_upload(make_png(), name)
+    with pytest.raises(UploadRejected, match="not a valid .pdf"):
+        validate_upload(b"MZ" + bytes([0x90, 0]) + b"binary", "invoice.pdf")
     with pytest.raises(UploadRejected):
         validate_upload(b"MZ\x90\x00binary", "tool.exe")
     with pytest.raises(UploadRejected):

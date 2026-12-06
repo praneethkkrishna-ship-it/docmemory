@@ -100,8 +100,34 @@ def _ext(filename: Optional[str]) -> str:
     return os.path.splitext(filename or "")[1].lower().lstrip(".")
 
 
+# The only file types Echo accepts. The extension must be on this list AND the content must match it.
+ALLOWED_TYPES: dict[str, tuple[str, ...]] = {
+    "pdf": ("application/pdf",), "png": ("image/png",), "jpg": ("image/jpeg",), "jpeg": ("image/jpeg",),
+    "pptx": (MIME["pptx"],), "docx": (MIME["docx"],), "xlsx": (MIME["xlsx"],),
+    "csv": (MIME["csv"],), "txt": (MIME["txt"],), "md": (MIME["md"],),
+    "eml": (MIME["eml"],), "mbox": (MIME["mbox"],),
+    "mp3": ("audio/mpeg",), "wav": ("audio/wav",), "m4a": ("audio/mp4", "video/mp4"), "flac": ("audio/flac",),
+    "ogg": ("audio/ogg",), "mp4": ("video/mp4", "audio/mp4"), "webm": ("video/webm",),
+}
+SUPPORTED_TEXT = "PDF, PNG, JPG, PPTX, DOCX, XLSX, CSV, TXT, MD, EML, MBOX, MP3, WAV, M4A, FLAC, OGG, MP4, WEBM"
+
+
 def sniff(data: bytes, filename: Optional[str] = None) -> Optional[tuple[str, str]]:
-    """Return (kind, mime) from content (plus extension only for plain-text formats)."""
+    """Return (kind, mime), or None if the type is not supported. With a filename, the extension must be in
+    ALLOWED_TYPES and match the detected content (a renamed file is rejected)."""
+    r = _sniff_content(data, filename)
+    if r is None or filename is None:
+        return r
+    allowed = ALLOWED_TYPES.get(_ext(filename))
+    if not allowed or r[1] not in allowed:
+        return None
+    if _ext(filename) == "m4a":  # some .m4a files carry a generic MP4 brand
+        return "audio", "audio/mp4"
+    return r
+
+
+def _sniff_content(data: bytes, filename: Optional[str] = None) -> Optional[tuple[str, str]]:
+    """(kind, mime) from content (plus extension only for plain-text formats)."""
     if data.startswith(PDF_MAGIC):
         return "pdf", MIME["pdf"]
     if data.startswith(PNG_MAGIC):
@@ -174,10 +200,13 @@ def validate_upload(data: bytes, filename: Optional[str]) -> tuple[str, str]:
     s = get_settings()
     if not data:
         raise UploadRejected("Empty file.")
+    ext = _ext(filename)
+    if ext not in ALLOWED_TYPES:
+        raise UploadRejected(f"{'.' + ext if ext else 'Files without an extension'} "
+                             f"{'files are' if ext else 'are'} not supported. Supported: {SUPPORTED_TEXT}.")
     r = sniff(data, filename)
     if r is None:
-        raise UploadRejected("Unsupported file type. Supported: PDF, PNG, JPEG, PPTX, DOCX, XLSX, CSV, TXT, MD, "
-                             "EML, MBOX, MP3, WAV, M4A, FLAC, OGG, MP4, WEBM.")
+        raise UploadRejected(f"This file is not a valid .{ext} file (its content does not match the extension).")
     kind, mime = r
     limit = s.max_media_bytes if kind in ("audio", "video", "mailbox") else s.max_upload_bytes
     if len(data) > limit:

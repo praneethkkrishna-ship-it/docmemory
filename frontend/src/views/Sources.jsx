@@ -3,7 +3,7 @@ import { api } from "../api.js";
 import { navigate } from "../App.jsx";
 import { KIND_ICON, StatusPill, fmtDate } from "./common.jsx";
 
-const ACCEPT = ".pdf,.png,.jpg,.jpeg,.pptx,.docx,.xlsx,.xlsm,.csv,.txt,.md,.eml,.mbox,.mp3,.wav,.m4a,.flac,.ogg,.mp4,.webm";
+const ACCEPT = ".pdf,.png,.jpg,.jpeg,.pptx,.docx,.xlsx,.csv,.txt,.md,.eml,.mbox,.mp3,.wav,.m4a,.flac,.ogg,.mp4,.webm";
 const MEDIA = /\.(mp3|wav|m4a|flac|ogg|mp4|webm|mbox)$/i;
 const KINDS = ["", "pdf", "image", "pptx", "docx", "spreadsheet", "email", "mailbox", "audio", "video", "text"];
 

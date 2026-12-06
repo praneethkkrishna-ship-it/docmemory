@@ -403,7 +403,7 @@ def page_sources() -> None:
     files = st.file_uploader("Add documents, e-mails, spreadsheets, images or meeting recordings",
                              accept_multiple_files=True,
                              type=["pdf", "pptx", "docx", "xlsx", "csv", "png", "jpg", "jpeg", "eml", "mbox",
-                                   "mp3", "wav", "m4a", "mp4", "webm", "ogg", "txt", "md"])
+                                   "mp3", "wav", "m4a", "flac", "mp4", "webm", "ogg", "txt", "md"])
     if files and st.button(f"Upload {len(files)} file(s)", type="primary"):
         for f in files:
             try:
