@@ -393,6 +393,8 @@ def _answer_gemini(db, owner_id, history, question, refs, tool_log) -> tuple[str
     system = _system(db, owner_id)
     for _ in range(s.agent_max_steps):
         db.commit()  # release the DB connection while the model thinks
+        from .jobs import check_stop
+        check_stop()
         resp, usage = ai.generate(contents, system, tools)
         record_usage(db, owner_id, None, "qa", usage.model, usage.as_dict())
         cand = (resp.candidates or [None])[0]
@@ -499,8 +501,15 @@ def handle_answer(db: Session, job: Job) -> None:
     t0 = time.perf_counter()
     runner = _answer_haystack if msg.engine == "haystack" else _answer_gemini
     from .haystack_engine import ollama_priority
-    with ollama_priority():  # a waiting question goes before background model work
-        answer, model = runner(db, owner_id, _history(db, msg), question, refs, tool_log)
+    from . import jobs as _jobs
+    token = _jobs.current_message.set(msg.id)
+    try:
+        _jobs.check_stop()
+        with ollama_priority():  # a waiting question goes before background model work
+            answer, model = runner(db, owner_id, _history(db, msg), question, refs, tool_log)
+        _jobs.check_stop()  # stopped while the last model call was running: discard the answer
+    finally:
+        _jobs.current_message.reset(token)
     if not answer:
         raise AIError("The model returned an empty answer.", retryable=True)
     text, cites, invalid = finalize_citations(answer, refs)
@@ -511,8 +520,11 @@ def handle_answer(db: Session, job: Job) -> None:
 
 
 def on_answer_failed(db: Session, job: Job, msg_text: str) -> None:
+    from .jobs import is_stopped
     msg = db.get(Message, (job.payload or {}).get("message_id"))
-    if msg is not None:
+    if msg is not None and is_stopped(msg.id):
+        msg.status, msg.error = "failed", "Stopped by you."
+    elif msg is not None:
         msg.status, msg.error = "failed", msg_text
 
 

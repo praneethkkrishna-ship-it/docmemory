@@ -42,6 +42,30 @@ class RetryableJobError(Exception):
     pass
 
 
+# ---- "Stop" for chat answers. The endpoint marks the message; the running answer checks before each model
+# call (the call already in progress finishes first) and gives up without retrying.
+import contextvars as _cv
+
+current_message: _cv.ContextVar[Optional[str]] = _cv.ContextVar("current_message", default=None)
+_stopped: set[str] = set()
+_stopped_lock = threading.Lock()
+
+
+def request_stop(message_id: str) -> None:
+    with _stopped_lock:
+        _stopped.add(message_id)
+
+
+def is_stopped(message_id: Optional[str]) -> bool:
+    with _stopped_lock:
+        return bool(message_id) and message_id in _stopped
+
+
+def check_stop() -> None:
+    if is_stopped(current_message.get()):
+        raise PermanentJobError("Stopped by you.")
+
+
 Handler = Callable[[Session, Job], None]
 FailureHook = Callable[[Session, Job, str], None]
 HANDLERS: dict[str, Handler] = {}

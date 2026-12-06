@@ -13,7 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, EmailStr, Field
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased
 
@@ -530,6 +530,25 @@ def conversation(cid: str, user: User = Depends(current_user), db: Session = Dep
     if c is None or c.owner_id != user.id:
         raise HTTPException(404, "Conversation not found")
     return {"id": c.id, "title": c.title, "messages": [_msg_out(m) for m in c.messages]}
+
+
+@app.post("/api/conversations/{cid}/messages/{mid}/stop")
+def stop_answer(cid: str, mid: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Stops an answer that is still being written. A waiting answer never starts; a running one stops before
+    its next model call (the call in progress, at most a few minutes on CPU, finishes first)."""
+    msg = db.get(Message, mid)
+    conv = db.get(Conversation, cid)
+    if msg is None or conv is None or conv.owner_id != user.id or msg.conversation_id != cid:
+        raise HTTPException(404, "Message not found")
+    if msg.status != "processing":
+        return {"stopped": False, "status": msg.status}
+    from . import jobs as _jobs
+    _jobs.request_stop(mid)
+    msg.status, msg.error = "failed", "Stopped by you."
+    db.execute(text("UPDATE jobs SET status='failed', last_error='Stopped by you.', updated_at=now() "
+                    "WHERE kind='answer' AND status='pending' AND payload->>'message_id' = :m"), {"m": mid})
+    db.commit()
+    return {"stopped": True, "status": "failed"}
 
 
 @app.delete("/api/conversations/{cid}")

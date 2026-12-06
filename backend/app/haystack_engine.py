@@ -161,7 +161,10 @@ def chat_generator(tools=None, response_format=None, slotted: bool = False):
 
         @functools.wraps(run)
         def run_in_slot(*args, **kwargs):
+            from .jobs import check_stop
+            check_stop()  # the user pressed Stop on this answer
             with ollama_slot():
+                check_stop()
                 return run(*args, **kwargs)
 
         gen.run = run_in_slot  # instance attribute; the Agent calls instance.run

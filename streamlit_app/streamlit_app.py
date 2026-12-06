@@ -251,23 +251,30 @@ def page_ask() -> None:
     for m in messages:
         with st.chat_message("user" if m["role"] == "user" else "assistant"):
             render_message(m)
-    processing = any(m["role"] == "assistant" and m["status"] == "processing" for m in messages)
-    if processing:
-        st.info("Echo is still working on the answer in the background. Local models on CPU can take a few minutes.")
-        if st.button("Refresh"):
-            st.rerun()
+    pending = next((m for m in messages if m["role"] == "assistant" and m["status"] == "processing"), None)
+    processing = pending is not None
 
-    # Engine switch right next to the question box. "" = the engine from Settings (Haystack by default);
-    # Gemini is used only when the user clicks it here.
-    c_engine, c_input = st.columns([1.2, 5], vertical_alignment="bottom")
+    # Engine switch | question box | Stop. "" = the engine from Settings (Haystack by default);
+    # Gemini is used only when the user picks it here.
+    c_engine, c_input, c_stop = st.columns([1.2, 5, 1], vertical_alignment="bottom")
     with c_engine:
         engine = st.selectbox("Engine", list(SWITCH), format_func=SWITCH.get, key="engine",
                               label_visibility="collapsed",
                               help="Defaults to your Settings. Gemini is used only if you pick it.")
     with c_input:
-        q = st.chat_input("Ask a follow-up…" if conv_id else "Ask a question…", disabled=processing)
+        q = st.chat_input("Echo is answering… press Stop to cancel" if processing
+                          else ("Ask a follow-up…" if conv_id else "Ask a question…"), disabled=processing)
+    with c_stop:
+        stop = st.button("Stop", key="stop_answer", icon=":material/stop_circle:", disabled=not processing,
+                         width="stretch", help="Stop the answer that is being written")
     if engine == "gemini":
         st.caption("⚠️ This question goes to Google Gemini and uses your API quota/credits.")
+    if stop and pending:
+        try:
+            call("POST", f"/conversations/{conv_id}/messages/{pending['id']}/stop")
+        except ApiError as e:
+            st.error(str(e))
+        st.rerun()
     if q:
         try:
             r = call("POST", "/ask", json={"question": q, "conversation_id": conv_id, "engine": engine or None})
@@ -275,22 +282,25 @@ def page_ask() -> None:
             st.error(str(e))
             return
         st.session_state.conv = r["conversation_id"]
-        wait_for_answer(r["conversation_id"], r["message"]["id"])
-        st.rerun()
+        st.rerun()  # the next run shows the question, an active Stop button, and waits for the answer
+    if pending:
+        if wait_for_answer(conv_id, pending["id"]):
+            st.rerun()
 
 
-def wait_for_answer(conv_id: str, msg_id: str, limit_s: int = 240) -> None:
-    with st.status("Echo is searching your memory…", expanded=False) as s:
+def wait_for_answer(conv_id: str, msg_id: str, limit_s: int = 600) -> bool:
+    """Polls until the answer is finished; True when it is. Clicking Stop interrupts this and reruns the page."""
+    with st.status("Echo is searching your memory… (Stop cancels it)", expanded=False) as s:
         t0 = time.time()
         while time.time() - t0 < limit_s:
             msgs = call("GET", f"/conversations/{conv_id}")["messages"]
             m = next((x for x in msgs if x["id"] == msg_id), None)
-            if m and m["status"] != "processing":
-                s.update(label="Answer ready" if m["status"] == "done" else "Answer failed",
-                         state="complete" if m["status"] == "done" else "error")
-                return
+            if m is None or m["status"] != "processing":
+                return True
+            s.update(label=f"Echo is searching your memory… {int(time.time() - t0)}s (Stop cancels it)")
             time.sleep(3)
-        s.update(label="Still processing in the background - use Refresh", state="running")
+        s.update(label="Still working in the background. Reopen this conversation later.", state="running")
+    return False
 
 
 def documents_by_id() -> dict:
@@ -579,6 +589,8 @@ THEME_CSS = """
   margin: 1.1rem 0 0.3rem 0.6rem; }
 /* headings and accents */
 h1, h2, h3 { letter-spacing: -0.3px; }
+.st-key-stop_answer button:not(:disabled) { background: rgba(255,90,90,0.12) !important; color: #FF8A80 !important;
+  border: 1px solid rgba(255,138,128,0.6) !important; }
 [data-testid="stChatInput"] { border-radius: 14px; border: 1px solid rgba(46,230,166,0.25); }
 </style>
 """

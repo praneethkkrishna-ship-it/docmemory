@@ -99,3 +99,17 @@ def test_bare_refs_to_retrieved_passages_become_citations():
     known = {"P1": {}, "P2": {}}
     text = _bracket_bare_refs(_normalize_cites("From P1 (budget.xlsx): over plan. See [P2]. P9 is unknown."), known)
     assert text == "From [P1] (budget.xlsx): over plan. See [P2]. P9 is unknown."
+
+
+def test_stop_check_raises_only_for_stopped_message():
+    import pytest
+    from app import jobs
+    tok = jobs.current_message.set("m-stop-1")
+    try:
+        jobs.check_stop()  # not stopped yet
+        jobs.request_stop("m-stop-1")
+        with pytest.raises(jobs.PermanentJobError):
+            jobs.check_stop()
+    finally:
+        jobs.current_message.reset(tok)
+    jobs.check_stop()  # outside an answer: never raises

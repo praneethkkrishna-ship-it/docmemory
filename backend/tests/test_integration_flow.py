@@ -257,3 +257,16 @@ def test_meeting_recording_transcribed_with_timestamps(client):
     assert [p["label"] for p in doc["pages"]] == ["00:00:00–00:03:10", "00:03:20–00:04:50"]
     page = client.get(f"/api/pages/{doc['pages'][0]['id']}", headers=h).json()
     assert page["raw_source"] == "transcript" and "[00:00:00] Arjun:" in page["raw_text"]
+
+
+def test_stop_waiting_answer(client):
+    h = register(client)
+    r = client.post("/api/ask", headers=h, json={"question": "What is the warranty?"}).json()
+    cid, mid = r["conversation_id"], r["message"]["id"]
+    s = client.post(f"/api/conversations/{cid}/messages/{mid}/stop", headers=h).json()
+    assert s == {"stopped": True, "status": "failed"}
+    jobs.drain()  # the waiting job must not run and must not overwrite the message
+    m = client.get(f"/api/conversations/{cid}", headers=h).json()["messages"][-1]
+    assert m["status"] == "failed" and m["error"] == "Stopped by you." and m["content"] == ""
+    other = register(client, email="bob@example.com")
+    assert client.post(f"/api/conversations/{cid}/messages/{mid}/stop", headers=other).status_code == 404
