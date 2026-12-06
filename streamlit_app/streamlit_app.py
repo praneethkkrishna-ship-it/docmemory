@@ -293,6 +293,30 @@ def wait_for_answer(conv_id: str, msg_id: str, limit_s: int = 240) -> None:
         s.update(label="Still processing in the background - use Refresh", state="running")
 
 
+def documents_by_id() -> dict:
+    """id -> document (filename, mime type), refreshed at most once a minute."""
+    cached = st.session_state.get("_docs_cache")
+    if not cached or time.time() - cached[0] > 60:
+        try:
+            cached = (time.time(), {d["id"]: d for d in call("GET", "/documents") or []})
+        except ApiError:
+            cached = (time.time(), {})
+        st.session_state._docs_cache = cached
+    return cached[1]
+
+
+def file_fetcher(doc_id: str):
+    """Fetches the original file only when 'Open file' is clicked (runs on another thread, so the token is
+    captured here instead of being read from session state)."""
+    token, url = st.session_state.get("token"), f"{BASE}/api/documents/{doc_id}/source"
+
+    def fetch() -> bytes:
+        r = requests.get(url, headers={"Authorization": f"Bearer {token}"}, timeout=120)
+        r.raise_for_status()
+        return r.content
+    return fetch
+
+
 def render_message(m: dict) -> None:
     if m["role"] == "user":
         st.markdown(m["content"])
@@ -309,12 +333,23 @@ def render_message(m: dict) -> None:
                    f"{' · ' + m['model'] if m.get('model') else ''}")
     cites = m.get("citations") or []
     if cites:
-        with st.expander(f"Sources ({len(cites)})"):
+        docs = documents_by_id()
+        with st.expander(f"Sources ({len(cites)})", expanded=True):
             for c in cites:
                 when = f" · {c['date']}" if c.get("date") else ""
-                st.markdown(f"**[{c['ref']}] {c['title']}** - {c.get('label') or ''}{when}")
-                if c.get("quote"):
-                    st.caption(c["quote"][:280])
+                left, right = st.columns([5, 1], vertical_alignment="center")
+                with left:
+                    st.markdown(f"**[{c['ref']}] {KIND_ICON.get(c.get('kind'), '📄')} {c['title']}** - "
+                                f"{c.get('label') or ''}{when}")
+                    if c.get("quote"):
+                        st.caption(c["quote"][:280])
+                d = docs.get(c.get("document_id"))
+                if d:
+                    with right:
+                        st.download_button("Open file", data=file_fetcher(d["id"]), file_name=d["filename"],
+                                           mime=d.get("mime_type") or "application/octet-stream",
+                                           key=f"open-{m['id']}-{c['ref']}", icon=":material/open_in_new:",
+                                           on_click="ignore", width="stretch")
 
 
 def gmail_card() -> None:
