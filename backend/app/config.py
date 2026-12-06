@@ -37,6 +37,7 @@ class Settings(BaseSettings):
     login_max_failures: int = 5  # wrong passwords before an account is locked
     login_lock_minutes: int = 15
     login_max_failures_per_ip: int = 20  # per LOGIN_LOCK_MINUTES window
+    max_signups_per_hour: int = 30  # all new accounts together (password and Google); stops sign-up floods
 
     # --- storage ---
     storage_backend: Literal["local", "gcs"] = "local"

@@ -114,7 +114,17 @@ def test_google_signin(client, monkeypatch):
     claims["email_verified"] = False
     assert client.post("/api/auth/google", json={"id_token": "x" * 40}).status_code == 401
     claims.update(email_verified=True, email="stranger@example.com")
-    assert client.post("/api/auth/google", json={"id_token": "x" * 40}).status_code == 403  # no account created
+    monkeypatch.setenv("ALLOW_REGISTRATION", "false")
+    get_settings.cache_clear()
+    assert client.post("/api/auth/google", json={"id_token": "x" * 40}).status_code == 403  # closed: no account
+    monkeypatch.setenv("ALLOW_REGISTRATION", "true")
+    get_settings.cache_clear()
+    r = client.post("/api/auth/google", json={"id_token": "x" * 40})  # open: account created on first sign-in
+    assert r.status_code == 200
+    me = client.get("/api/me", headers={"Authorization": "Bearer " + r.json()["access_token"]})
+    assert me.json()["email"] == "stranger@example.com"
+    r2 = client.post("/api/auth/google", json={"id_token": "x" * 40})  # second time: same account
+    assert client.get("/api/me", headers={"Authorization": "Bearer " + r2.json()["access_token"]}).json()["id"]         == me.json()["id"]
 
     def bad(tok, aud):
         raise ValueError("forged")
@@ -129,3 +139,16 @@ def test_google_audience_check():
     import pytest
     with pytest.raises(Exception):
         m.verify_google_id_token("not-a-real-token-but-long-enough", ["echo-client.apps.googleusercontent.com"])
+
+
+def test_signup_cap(client, monkeypatch):
+    from app.config import get_settings
+    monkeypatch.setenv("MAX_SIGNUPS_PER_HOUR", "2")
+    get_settings.cache_clear()
+    pw = "correct-horse-9"
+    codes = [client.post("/api/auth/register", json={"email": f"u{i}@example.com", "password": pw}).status_code
+             for i in range(3)]
+    assert codes == [201, 201, 429]
+    # an e-mail that is already taken says so without using up the cap
+    assert client.post("/api/auth/register", json={"email": "u0@example.com", "password": pw}).status_code == 409
+    get_settings.cache_clear()

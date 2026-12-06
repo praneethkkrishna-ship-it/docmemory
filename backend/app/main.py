@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import secrets
 import time
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
@@ -238,6 +239,10 @@ def register(body: Credentials, db: Session = Depends(get_db)):
     problem = security.password_problem(body.password, body.email)
     if problem:
         raise HTTPException(422, problem)
+    if db.scalar(select(User.id).where(User.email == body.email.lower())) is not None:
+        raise HTTPException(409, "Email already registered")
+    if not security.signup_limit.take():
+        raise HTTPException(429, security.SIGNUP_BUSY)
     user = User(email=body.email.lower(), password_hash=hash_password(body.password))
     db.add(user)
     try:
@@ -289,7 +294,7 @@ def verify_google_id_token(token: str, audiences: list[str]) -> dict:
 @app.post("/api/auth/google", response_model=TokenOut)
 def login_google(body: GoogleSignIn, request: Request, db: Session = Depends(get_db)):
     """"Continue with Google": exchanges a Google ID token for an Echo session. Only existing accounts
-    with the same verified e-mail can sign in; no account is created here."""
+    with the same verified e-mail sign in; a new account is created only when registration is open."""
     s = get_settings()
     audiences = s.google_signin_audiences
     if not audiences:
@@ -308,8 +313,20 @@ def login_google(body: GoogleSignIn, request: Request, db: Session = Depends(get
         raise HTTPException(401, "Your Google account has no verified e-mail address.")
     user = db.scalar(select(User).where(User.email == email))
     if user is None:
-        security.ip_throttle.fail(ip)
-        raise HTTPException(403, "No Echo account uses this Google e-mail. Ask an administrator to create one.")
+        if not s.allow_registration:
+            security.ip_throttle.fail(ip)
+            raise HTTPException(403, "No Echo account uses this Google e-mail. Ask an administrator to create one.")
+        if not security.signup_limit.take():
+            raise HTTPException(429, security.SIGNUP_BUSY)
+        # Google-only account: a random password nobody knows, so it is used only through Google.
+        user = User(email=email, password_hash=hash_password(secrets.token_urlsafe(32)))
+        db.add(user)
+        try:
+            db.commit()
+        except IntegrityError:  # created at the same moment by a second request
+            db.rollback()
+            user = db.scalar(select(User).where(User.email == email))
+        log.info("account created with google sign-in (user %s)", user.id)
     if user.locked_until and user.locked_until > datetime.now(timezone.utc):
         raise HTTPException(429, security.LOCKED_MESSAGE)
     log.info("google sign-in (user %s)", user.id)

@@ -80,6 +80,33 @@ class IpThrottle:
 ip_throttle = IpThrottle()
 
 
+class SignupLimit:
+    """Caps new accounts per hour across the whole server. Per-IP limits do not help here: every
+    Streamlit user reaches the backend from the same Streamlit Cloud address."""
+
+    def __init__(self):
+        self._times: deque = deque()
+        self._lock = threading.Lock()
+
+    def take(self) -> bool:
+        now = time.time()
+        with self._lock:
+            while self._times and self._times[0] < now - 3600:
+                self._times.popleft()
+            if len(self._times) >= get_settings().max_signups_per_hour:
+                return False
+            self._times.append(now)
+            return True
+
+    def reset(self) -> None:  # tests
+        with self._lock:
+            self._times.clear()
+
+
+signup_limit = SignupLimit()
+SIGNUP_BUSY = "Too many new accounts right now. Try again in an hour."
+
+
 def client_ip(request: Request) -> str:
     # uvicorn --proxy-headers rewrites request.client from X-Forwarded-For for trusted proxies only
     return request.client.host if request.client else "unknown"

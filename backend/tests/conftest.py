@@ -89,6 +89,8 @@ def fresh_env(tmp_path):
     services.register_handlers()
     from app.security import ip_throttle
     ip_throttle.reset()
+    from app.security import signup_limit
+    signup_limit.reset()
     yield
     llm.set_suggester(None)
     from app import ai

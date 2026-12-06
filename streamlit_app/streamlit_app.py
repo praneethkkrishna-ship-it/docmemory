@@ -228,7 +228,9 @@ def login_page() -> None:
         st.markdown('<div class="echo-section" style="margin-left:0">or</div>', unsafe_allow_html=True)
         if st.button("Continue with Google", key="google_signin"):
             st.login()
-        st.caption("Works for existing Echo accounts with the same Google e-mail.")
+        st.caption("Signs you in with your Google e-mail, and creates your Echo account the first time."
+                   if health.get("registration", True) else
+                   "Works for existing Echo accounts with the same Google e-mail.")
     if not health.get("registration", True):
         st.caption("New accounts are created by an administrator.")
 
