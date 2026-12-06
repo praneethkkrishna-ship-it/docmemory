@@ -77,6 +77,10 @@ class PasswordChangeIn(BaseModel):
     new_password: str = Field(min_length=1, max_length=128)
 
 
+class GoogleSignIn(BaseModel):
+    id_token: str = Field(min_length=20, max_length=8192)
+
+
 class TokenOut(BaseModel):
     access_token: str
     token_type: str = "bearer"
@@ -208,7 +212,7 @@ def health():
     """Public: only what the sign-in page needs. Configuration details are in /api/system (signed in)."""
     s = get_settings()
     return {"status": "ok", "ai_mode": s.ai_mode, "ocr": "tesseract" if tesseract_available() else "unavailable",
-            "registration": s.allow_registration}
+            "registration": s.allow_registration, "google_signin": bool(s.google_signin_audiences)}
 
 
 @app.get("/api/system")
@@ -267,6 +271,48 @@ def login(body: Credentials, request: Request, db: Session = Depends(get_db)):
     if user.failed_logins or user.locked_until:
         user.failed_logins, user.locked_until = 0, None
         db.commit()
+    return TokenOut(access_token=create_token(user))
+
+
+def verify_google_id_token(token: str, audiences: list[str]) -> dict:
+    """Checks signature, expiry, issuer and audience with Google's public keys. Raises ValueError if invalid."""
+    from google.auth.transport import requests as g_requests
+    from google.oauth2 import id_token as g_id_token
+
+    claims = g_id_token.verify_oauth2_token(token, g_requests.Request(), audience=audiences or None,
+                                            clock_skew_in_seconds=10)
+    if claims.get("aud") not in audiences:
+        raise ValueError("wrong audience")
+    return claims
+
+
+@app.post("/api/auth/google", response_model=TokenOut)
+def login_google(body: GoogleSignIn, request: Request, db: Session = Depends(get_db)):
+    """"Continue with Google": exchanges a Google ID token for an Echo session. Only existing accounts
+    with the same verified e-mail can sign in; no account is created here."""
+    s = get_settings()
+    audiences = s.google_signin_audiences
+    if not audiences:
+        raise HTTPException(409, "Google sign-in is not configured on this server")
+    ip = security.client_ip(request)
+    if security.ip_throttle.blocked(ip):
+        raise HTTPException(429, security.LOCKED_MESSAGE)
+    try:
+        claims = verify_google_id_token(body.id_token, audiences)
+    except Exception:  # invalid, expired or forged token
+        security.ip_throttle.fail(ip)
+        raise HTTPException(401, "Google sign-in failed. Try again.")
+    email = (claims.get("email") or "").lower()
+    if not email or not claims.get("email_verified"):
+        security.ip_throttle.fail(ip)
+        raise HTTPException(401, "Your Google account has no verified e-mail address.")
+    user = db.scalar(select(User).where(User.email == email))
+    if user is None:
+        security.ip_throttle.fail(ip)
+        raise HTTPException(403, "No Echo account uses this Google e-mail. Ask an administrator to create one.")
+    if user.locked_until and user.locked_until > datetime.now(timezone.utc):
+        raise HTTPException(429, security.LOCKED_MESSAGE)
+    log.info("google sign-in (user %s)", user.id)
     return TokenOut(access_token=create_token(user))
 
 

@@ -251,6 +251,16 @@ def _tick() -> None:
         log.error("worker tick failed (%s)", type(e).__name__)
 
 
+def _gmail_auto_sync() -> None:
+    try:
+        from . import gmail
+        n = gmail.auto_sync_all()
+        if n:
+            log.info("gmail auto-sync queued for %d mailbox(es)", n)
+    except Exception as e:  # never let the scheduler die
+        log.error("gmail auto-sync failed (%s)", type(e).__name__)
+
+
 def start_worker() -> None:
     global _scheduler
     from apscheduler.schedulers.background import BackgroundScheduler
@@ -265,6 +275,9 @@ def start_worker() -> None:
     _scheduler = BackgroundScheduler(daemon=True)
     _scheduler.add_job(_tick, "interval", seconds=get_settings().worker_poll_seconds,
                        max_instances=1, coalesce=True, id="job-poller")
+    if s.gmail_auto_sync_minutes > 0:
+        _scheduler.add_job(_gmail_auto_sync, "interval", minutes=s.gmail_auto_sync_minutes,
+                           max_instances=1, coalesce=True, id="gmail-auto-sync")
     _scheduler.start()
     log.info("job worker started id=%s", WORKER_ID)
 

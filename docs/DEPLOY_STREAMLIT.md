@@ -97,6 +97,29 @@ To try it locally first:
 cd streamlit_app; $env:ECHO_API_URL="http://localhost:8000"; & "$HOME\docmemory-dev\venv\Scripts\python.exe" -m streamlit run streamlit_app.py
 ```
 
+## 3. "Continue with Google" sign-in (optional)
+
+People can sign in with Google instead of a password, **only** if an Echo account with the same verified e-mail
+already exists. Streamlit signs them in with Google, then the backend checks Google's signed ID token and issues a
+normal Echo session.
+
+1. Google Cloud Console → APIs & Services → Credentials → your OAuth client (type *Web application*). Add the
+   authorised redirect URI `https://<your-app>.streamlit.app/oauth2callback`.
+2. Streamlit app → ⋮ → Settings → Secrets, add:
+   ```toml
+   [auth]
+   redirect_uri = "https://<your-app>.streamlit.app/oauth2callback"
+   cookie_secret = "<a long random string>"
+   client_id = "<OAuth client ID>"
+   client_secret = "<OAuth client secret>"
+   server_metadata_url = "https://accounts.google.com/.well-known/openid-configuration"
+   expose_tokens = "id"
+   ```
+3. Backend `.env`: if this OAuth client is not the Gmail one, set `GOOGLE_SIGNIN_CLIENT_IDS=<OAuth client ID>`.
+   Restart the backend. The button appears on the sign-in page once both sides are configured.
+
+Gmail: once connected, the backend checks for new mail every 5 minutes (`GMAIL_AUTO_SYNC_MINUTES`, 0 = off).
+
 ## Security of this setup
 
 - **Password on every visit.** The Streamlit app shows only the sign-in form until the backend accepts the email and

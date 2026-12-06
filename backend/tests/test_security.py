@@ -77,7 +77,7 @@ def test_registration_can_be_disabled(client, monkeypatch):
 
 def test_public_health_hides_configuration_and_headers_are_set(client):
     r = client.get("/api/health")
-    assert set(r.json()) <= {"status", "ai_mode", "ocr", "registration"}
+    assert set(r.json()) <= {"status", "ai_mode", "ocr", "registration", "google_signin"}
     for k in ("Content-Security-Policy", "X-Content-Type-Options", "X-Frame-Options", "Referrer-Policy"):
         assert k in r.headers
     assert "frame-ancestors 'self'" in r.headers["Content-Security-Policy"]
@@ -96,3 +96,36 @@ def test_tampered_or_unsigned_tokens_rejected(client):
     none_alg = jwt.encode(claims, None, algorithm="none")
     for t in (forged, none_alg, tok[:-3] + "abc"):
         assert client.get("/api/me", headers={"Authorization": f"Bearer {t}"}).status_code == 401
+
+
+def test_google_signin(client, monkeypatch):
+    from app import main as m
+    from app.config import get_settings
+    from .conftest import register
+    register(client)  # alice@example.com
+    monkeypatch.setenv("GOOGLE_SIGNIN_CLIENT_IDS", "echo-client.apps.googleusercontent.com")
+    get_settings.cache_clear()
+    claims = {"aud": "echo-client.apps.googleusercontent.com", "email": "Alice@example.com", "email_verified": True}
+    monkeypatch.setattr(m, "verify_google_id_token", lambda tok, aud: dict(claims))
+    r = client.post("/api/auth/google", json={"id_token": "x" * 40})
+    assert r.status_code == 200
+    me = client.get("/api/me", headers={"Authorization": "Bearer " + r.json()["access_token"]})
+    assert me.json()["email"] == "alice@example.com"
+    claims["email_verified"] = False
+    assert client.post("/api/auth/google", json={"id_token": "x" * 40}).status_code == 401
+    claims.update(email_verified=True, email="stranger@example.com")
+    assert client.post("/api/auth/google", json={"id_token": "x" * 40}).status_code == 403  # no account created
+
+    def bad(tok, aud):
+        raise ValueError("forged")
+    monkeypatch.setattr(m, "verify_google_id_token", bad)
+    assert client.post("/api/auth/google", json={"id_token": "x" * 40}).status_code == 401
+    assert client.get("/api/health").json()["google_signin"] is True
+    get_settings.cache_clear()
+
+
+def test_google_audience_check():
+    from app import main as m
+    import pytest
+    with pytest.raises(Exception):
+        m.verify_google_id_token("not-a-real-token-but-long-enough", ["echo-client.apps.googleusercontent.com"])

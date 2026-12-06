@@ -146,6 +146,7 @@ def status(db: Session, owner_id: str) -> dict:
             "email": acct.email if acct else None,
             "last_sync_at": acct.last_sync_at if acct else None,
             "default_query": s.gmail_default_query, "max_messages": s.gmail_max_messages,
+            "auto_sync_minutes": s.gmail_auto_sync_minutes,
             "last_job": ({"status": job.status, "error": job.last_error, "result": (job.payload or {}).get("result")}
                          if job else None)}
 
@@ -160,6 +161,24 @@ def enqueue_sync(db: Session, owner_id: str, query: Optional[str], max_messages:
                        payload=payload)
     db.commit()
     return job
+
+
+def auto_sync_all() -> int:
+    """Queue a sync for every connected mailbox that has no sync waiting or running. Already-imported
+    messages are skipped by external_id, so each run only fetches new mail."""
+    from .db import SessionLocal
+
+    if not get_settings().gmail_configured:
+        return 0
+    queued = 0
+    with SessionLocal() as db:
+        for owner_id in db.scalars(select(GmailAccount.owner_id)).all():
+            busy = db.scalar(select(Job.id).where(Job.kind == "gmail_sync", Job.owner_id == owner_id,
+                                                  Job.status.in_(("pending", "running"))).limit(1))
+            if busy is None:
+                enqueue_sync(db, owner_id, None, None)
+                queued += 1
+    return queued
 
 
 def handle_sync(db: Session, job: Job) -> None:

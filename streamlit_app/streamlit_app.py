@@ -69,6 +69,57 @@ def api_base() -> str:
 
 BASE = api_base()
 
+# Official multicolour Google "G" mark (Google sign-in branding guidelines), used on the Google buttons.
+GOOGLE_G = ("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0OCA0OCI+"
+            "PHBhdGggZmlsbD0iI0VBNDMzNSIgZD0iTTI0IDkuNWMzLjU0IDAgNi43MSAxLjIyIDkuMjEgMy42bDYuODUtNi44NUMzNS45IDIuMzggMzAu"
+            "NDcgMCAyNCAwIDE0LjYyIDAgNi41MSA1LjM4IDIuNTYgMTMuMjJsNy45OCA2LjE5QzEyLjQzIDEzLjcyIDE3Ljc0IDkuNSAyNCA5LjV6Ii8+"
+            "PHBhdGggZmlsbD0iIzQyODVGNCIgZD0iTTQ2Ljk4IDI0LjU1YzAtMS41Ny0uMTUtMy4wOS0uMzgtNC41NUgyNHY5LjAyaDEyLjk0Yy0uNTgg"
+            "Mi45Ni0yLjI2IDUuNDgtNC43OCA3LjE4bDcuNzMgNmM0LjUxLTQuMTggNy4wOS0xMC4zNiA3LjA5LTE3LjY1eiIvPjxwYXRoIGZpbGw9IiNG"
+            "QkJDMDUiIGQ9Ik0xMC41MyAyOC41OWMtLjQ4LTEuNDUtLjc2LTIuOTktLjc2LTQuNTlzLjI3LTMuMTQuNzYtNC41OWwtNy45OC02LjE5Qy45"
+            "MiAxNi40NiAwIDIwLjEyIDAgMjRjMCAzLjg4LjkyIDcuNTQgMi41NiAxMC43OGw3Ljk3LTYuMTl6Ii8+PHBhdGggZmlsbD0iIzM0QTg1MyIg"
+            "ZD0iTTI0IDQ4YzYuNDggMCAxMS45My0yLjEzIDE1Ljg5LTUuODFsLTcuNzMtNmMtMi4xNSAxLjQ1LTQuOTIgMi4zLTguMTYgMi4zLTYuMjYg"
+            "MC0xMS41Ny00LjIyLTEzLjQ3LTkuOTFsLTcuOTggNi4xOUM2LjUxIDQyLjYyIDE0LjYyIDQ4IDI0IDQ4eiIvPjwvc3ZnPg==")
+GOOGLE_BTN_CSS = f"""<style>
+.st-key-google_signin button, .st-key-gmail_sync button, a.google-btn {{
+  background: #FFFFFF url("{GOOGLE_G}") no-repeat 14px center / 18px 18px !important;
+  color: #1F1F1F !important; border: 1px solid #747775 !important; border-radius: 20px !important;
+  padding: 0.5rem 1.2rem 0.5rem 44px !important; font-weight: 500; text-decoration: none !important;
+  display: inline-block; font-family: Roboto, Arial, sans-serif; font-size: 0.95rem;
+}}
+.st-key-google_signin button:hover, .st-key-gmail_sync button:hover, a.google-btn:hover {{ background-color: #F2F2F2 !important; }}
+.st-key-google_signin button p, .st-key-gmail_sync button p {{ color: #1F1F1F !important; }}
+</style>"""
+
+
+def google_signin_available(health: dict) -> bool:
+    """The backend accepts Google ID tokens and this Streamlit app has [auth] configured in its secrets."""
+    try:
+        return bool(health.get("google_signin")) and "auth" in st.secrets
+    except Exception:
+        return False
+
+
+def google_logged_in() -> bool:
+    try:
+        return bool(st.user.get("is_logged_in"))
+    except Exception:
+        return False
+
+
+def finish_google_signin() -> None:
+    """After Google redirects back: exchange Google's signed ID token for an Echo session."""
+    try:
+        id_token = st.user.tokens["id"]
+        tok = call("POST", "/auth/google", json={"id_token": id_token}, auth=False)["access_token"]
+    except (ApiError, KeyError, AttributeError) as e:
+        st.session_state.signout_reason = (str(e) if isinstance(e, ApiError)
+                                           else "Google sign-in is not set up correctly (expose_tokens = \"id\").")
+        st.logout()
+        return
+    st.session_state.token = tok
+    st.session_state.email = (st.user.get("email") or "").lower()
+    st.session_state.last_active = time.time()
+
 
 class ApiError(Exception):
     def __init__(self, status: int, message: str):
@@ -124,6 +175,8 @@ def sign_out(server: bool = True, reason: str | None = None) -> None:
         del st.session_state[k]
     if reason:
         st.session_state.signout_reason = reason
+    if google_logged_in():
+        st.logout()
 
 
 def check_idle() -> None:
@@ -170,6 +223,12 @@ def login_page() -> None:
                     st.session_state.email = email.lower()
                     st.session_state.last_active = time.time()
                     st.rerun()
+    if google_signin_available(health):
+        st.markdown(GOOGLE_BTN_CSS, unsafe_allow_html=True)
+        st.markdown('<div class="echo-section" style="margin-left:0">or</div>', unsafe_allow_html=True)
+        if st.button("Continue with Google", key="google_signin"):
+            st.login()
+        st.caption("Works for existing Echo accounts with the same Google e-mail.")
     if not health.get("registration", True):
         st.caption("New accounts are created by an administrator.")
 
@@ -258,6 +317,40 @@ def render_message(m: dict) -> None:
                     st.caption(c["quote"][:280])
 
 
+def gmail_card() -> None:
+    """Gmail under the upload box: status, 'Sync now', or how to connect."""
+    st.markdown(GOOGLE_BTN_CSS, unsafe_allow_html=True)
+    try:
+        gm = call("GET", "/gmail")
+    except ApiError:
+        return
+    st.markdown(f'<div style="display:flex;align-items:center;gap:8px;margin-top:0.6rem">'
+                f'<img src="{GOOGLE_G}" width="18" height="18" alt="Google"/><b>Gmail</b></div>',
+                unsafe_allow_html=True)
+    mins = gm.get("auto_sync_minutes") or 0
+    if gm.get("connected"):
+        last = (gm.get("last_sync_at") or "")[:16].replace("T", " ")
+        st.caption(f"Connected as {gm.get('email')} (read-only). "
+                   + (f"Checks for new mail every {mins} minutes. " if mins else "")
+                   + (f"Last sync: {last} UTC." if last else ""))
+        job = gm.get("last_job") or {}
+        if job.get("status") in ("pending", "running"):
+            st.caption("A sync is in progress…")
+        if st.button("Sync Gmail now", key="gmail_sync"):
+            try:
+                call("POST", "/gmail/sync", json={})
+                st.success("Sync started. New e-mails appear in the list below in a minute or two.")
+            except ApiError as e:
+                st.error(str(e))
+    elif gm.get("configured"):
+        st.markdown('<a class="google-btn" href="http://localhost:8000/#/sources" target="_blank" '
+                    'rel="noopener">Continue with Google</a>', unsafe_allow_html=True)
+        st.caption("Connect Gmail once on the computer that runs Echo (Google sends you back to that machine). "
+                   + (f"After that, new mail is imported automatically every {mins} minutes." if mins else ""))
+    else:
+        st.caption("Gmail is not set up on this server.")
+
+
 def page_sources() -> None:
     st.header("Sources")
     files = st.file_uploader("Add documents, e-mails, spreadsheets, images or meeting recordings",
@@ -272,8 +365,7 @@ def page_sources() -> None:
                 st.success(f"{f.name}: queued")
             except ApiError as e:
                 st.error(f"{f.name}: {e}")
-    st.caption("Gmail: connect it once in the Echo web app on the backend URL (OAuth must run in your own browser); "
-               "synced e-mails then appear here.")
+    gmail_card()
     docs = call("GET", "/documents") or []
     if not docs:
         st.info("No sources yet.")
@@ -466,6 +558,8 @@ def nav_item(label: str, icon: str, page: Optional[str] = None, key: Optional[st
 def main() -> None:
     st.markdown(THEME_CSS, unsafe_allow_html=True)
     check_idle()
+    if not st.session_state.get("token") and google_logged_in():
+        finish_google_signin()
     if not st.session_state.get("token"):
         login_page()
         return

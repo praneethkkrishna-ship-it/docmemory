@@ -197,3 +197,15 @@ def test_revoked_token_fails_with_reconnect_message(client, gmail_env):
     jobs.drain()
     last = client.get("/api/gmail", headers=h).json()["last_job"]
     assert last["status"] == "failed" and "connect Gmail again" in last["error"]
+
+
+def test_auto_sync_queues_once_per_mailbox(client, gmail_env):
+    from sqlalchemy import select, func
+    from app.models import Job
+    register(client)
+    uid = _connect()
+    assert gmail.auto_sync_all() == 1
+    assert gmail.auto_sync_all() == 0  # a sync is already waiting: no duplicate
+    with SessionLocal() as db:
+        n = db.scalar(select(func.count()).select_from(Job).where(Job.kind == "gmail_sync", Job.owner_id == uid))
+    assert n == 1

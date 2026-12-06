@@ -103,12 +103,16 @@ class Settings(BaseSettings):
 
     # --- Gmail (OAuth 2.0; an API key cannot read a mailbox) ---
     google_oauth_client_id: Optional[str] = None
+    # "Continue with Google" sign-in: OAuth client IDs whose Google ID tokens are accepted (comma-separated).
+    # Empty = the Gmail OAuth client above. Only existing Echo accounts can sign in this way.
+    google_signin_client_ids: Optional[str] = None
     google_oauth_client_secret: Optional[SecretStr] = None
     google_oauth_redirect_uri: str = "http://localhost:8000/api/gmail/callback"
     token_encryption_key: Optional[SecretStr] = None  # Fernet key for stored refresh tokens
     frontend_url: str = "http://localhost:8000"
     gmail_default_query: str = "newer_than:365d -category:promotions -category:social"
     gmail_max_messages: int = 50
+    gmail_auto_sync_minutes: int = 5  # check connected mailboxes for new mail this often; 0 = off
 
     # --- cost control ---
     max_ai_pages_per_document: int = 20
@@ -160,6 +164,11 @@ class Settings(BaseSettings):
     @property
     def agent_model(self) -> Optional[str]:
         return self.gemini_agent_model or self.gemini_model
+
+    @property
+    def google_signin_audiences(self) -> list[str]:
+        raw = self.google_signin_client_ids or self.google_oauth_client_id or ""
+        return [c.strip() for c in raw.split(",") if c.strip()]
 
     @property
     def gmail_configured(self) -> bool:
