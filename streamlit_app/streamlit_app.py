@@ -27,6 +27,7 @@ import streamlit as st
 
 IDLE_MINUTES = 30
 ENGINES = {"": "Engine from Settings", "haystack": "Haystack (local)", "gemini": "Gemini (uses API credits)"}
+SWITCH = {"": "Settings", "haystack": "Local", "gemini": "Gemini"}
 KIND_ICON = {"pdf": "📄", "image": "🖼️", "pptx": "📊", "docx": "📝", "spreadsheet": "📈", "csv": "📈",
              "email": "✉️", "mailbox": "📬", "audio": "🎙️", "video": "🎬", "text": "🗒️"}
 ITEM_LABEL = {"decision": "Decision", "action_item": "Action item", "issue": "Issue", "solution": "Solution",
@@ -184,10 +185,6 @@ def page_ask() -> None:
             if st.button(c.get("title") or "Conversation", key="c" + c["id"], width="stretch"):
                 st.session_state.conv = c["id"]
     conv_id = st.session_state.get("conv")
-    engine = st.selectbox("Engine", list(ENGINES), format_func=ENGINES.get, key="engine",
-                          help="Defaults to your Settings. Gemini is used only if you pick it here or in Settings.")
-    if engine == "gemini":
-        st.warning("This question will be sent to Google Gemini and count against your API credits.")
 
     messages = call("GET", f"/conversations/{conv_id}")["messages"] if conv_id else []
     for m in messages:
@@ -199,7 +196,17 @@ def page_ask() -> None:
         if st.button("Refresh"):
             st.rerun()
 
-    q = st.chat_input("Ask a follow-up…" if conv_id else "Ask a question…", disabled=processing)
+    # Engine switch right next to the question box. "" = the engine from Settings (Haystack by default);
+    # Gemini is used only when the user clicks it here.
+    c_engine, c_input = st.columns([1, 3], vertical_alignment="bottom")
+    with c_engine:
+        engine = st.segmented_control("Engine", list(SWITCH), format_func=SWITCH.get, key="engine",
+                                      default="", help="Defaults to your Settings. Gemini is used only if you pick it.")
+        engine = engine or ""
+    with c_input:
+        q = st.chat_input("Ask a follow-up…" if conv_id else "Ask a question…", disabled=processing)
+    if engine == "gemini":
+        st.caption("⚠️ This question goes to Google Gemini and uses your API quota/credits.")
     if q:
         try:
             r = call("POST", "/ask", json={"question": q, "conversation_id": conv_id, "engine": engine or None})
