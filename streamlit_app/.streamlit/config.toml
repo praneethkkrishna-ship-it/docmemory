@@ -7,3 +7,11 @@ gatherUsageStats = false
 
 [client]
 toolbarMode = "minimal"
+
+# Dark green theme (deep green-black background, mint accent)
+[theme]
+base = "dark"
+primaryColor = "#2EE6A6"
+backgroundColor = "#04120E"
+secondaryBackgroundColor = "#0C211B"
+textColor = "#E4F2EC"

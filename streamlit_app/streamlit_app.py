@@ -20,6 +20,7 @@ from __future__ import annotations
 import os
 import re
 import time
+from typing import Optional
 from urllib.parse import urlparse
 
 import requests
@@ -27,7 +28,7 @@ import streamlit as st
 
 IDLE_MINUTES = 30
 ENGINES = {"": "Engine from Settings", "haystack": "Haystack (local)", "gemini": "Gemini (uses API credits)"}
-SWITCH = {"": "Settings", "haystack": "Local", "gemini": "Gemini"}
+SWITCH = {"": "Default", "haystack": "Local", "gemini": "Gemini"}
 KIND_ICON = {"pdf": "📄", "image": "🖼️", "pptx": "📊", "docx": "📝", "spreadsheet": "📈", "csv": "📈",
              "email": "✉️", "mailbox": "📬", "audio": "🎙️", "video": "🎬", "text": "🗒️"}
 ITEM_LABEL = {"decision": "Decision", "action_item": "Action item", "issue": "Issue", "solution": "Solution",
@@ -178,12 +179,13 @@ def page_ask() -> None:
     st.header("Ask your organisation's memory")
     convs = call("GET", "/conversations") or []
     with st.sidebar:
-        st.subheader("Conversations")
-        if st.button("+ New question", width="stretch"):
-            st.session_state.conv = None
+        st.markdown('<div class="echo-section">Recents</div>', unsafe_allow_html=True)
         for c in convs[:30]:
-            if st.button(c.get("title") or "Conversation", key="c" + c["id"], width="stretch"):
+            title = c.get("title") or "Conversation"
+            if st.button(title if len(title) <= 34 else title[:33] + "…", key="c" + c["id"], width="stretch",
+                         type="secondary" if c["id"] == st.session_state.get("conv") else "tertiary", help=title):
                 st.session_state.conv = c["id"]
+                st.rerun()
     conv_id = st.session_state.get("conv")
 
     messages = call("GET", f"/conversations/{conv_id}")["messages"] if conv_id else []
@@ -198,11 +200,11 @@ def page_ask() -> None:
 
     # Engine switch right next to the question box. "" = the engine from Settings (Haystack by default);
     # Gemini is used only when the user clicks it here.
-    c_engine, c_input = st.columns([1, 3], vertical_alignment="bottom")
+    c_engine, c_input = st.columns([1.2, 5], vertical_alignment="bottom")
     with c_engine:
-        engine = st.segmented_control("Engine", list(SWITCH), format_func=SWITCH.get, key="engine",
-                                      default="", help="Defaults to your Settings. Gemini is used only if you pick it.")
-        engine = engine or ""
+        engine = st.selectbox("Engine", list(SWITCH), format_func=SWITCH.get, key="engine",
+                              label_visibility="collapsed",
+                              help="Defaults to your Settings. Gemini is used only if you pick it.")
     with c_input:
         q = st.chat_input("Ask a follow-up…" if conv_id else "Ask a question…", disabled=processing)
     if engine == "gemini":
@@ -418,24 +420,75 @@ def page_settings() -> None:
 
 PAGES = {"Ask": page_ask, "Sources": page_sources, "Knowledge": page_knowledge, "Discoveries": page_discoveries,
          "Search": page_search, "Insights": page_insights, "Settings": page_settings}
+PAGE_ICON = {"Ask": ":material/chat_bubble:", "Sources": ":material/folder_open:",
+             "Knowledge": ":material/lightbulb:", "Discoveries": ":material/explore:",
+             "Search": ":material/search:", "Insights": ":material/insights:", "Settings": ":material/settings:"}
+
+THEME_CSS = """
+<style>
+/* full-page dark green background with a soft glow, like the reference design */
+.stApp, [data-testid="stAppViewContainer"] {
+  background: radial-gradient(1200px 600px at 75% 15%, rgba(46,230,166,0.14), transparent 60%),
+              radial-gradient(900px 500px at 10% 90%, rgba(22,120,90,0.18), transparent 60%),
+              linear-gradient(180deg, #04120E 0%, #061A14 55%, #03100C 100%) !important;
+  background-attachment: fixed !important;
+}
+[data-testid="stHeader"], [data-testid="stBottom"], [data-testid="stBottomBlockContainer"] { background: transparent !important; }
+[data-testid="stSidebar"] { background: #071712 !important; border-right: 1px solid rgba(46,230,166,0.12); }
+/* sidebar menu: icon + label rows */
+[data-testid="stSidebar"] button[kind="tertiary"], [data-testid="stSidebar"] button[kind="secondary"] {
+  justify-content: flex-start !important; text-align: left; border-radius: 10px; padding: 0.45rem 0.7rem;
+  border: none !important; font-size: 1.02rem; color: #E4F2EC;
+}
+[data-testid="stSidebar"] button[kind="tertiary"]:hover { background: rgba(46,230,166,0.08) !important; }
+[data-testid="stSidebar"] button[kind="secondary"] { background: rgba(46,230,166,0.14) !important; color: #2EE6A6 !important; }
+[data-testid="stSidebar"] button > div, [data-testid="stSidebar"] button [data-testid="stMarkdownContainer"] {
+  justify-content: flex-start !important; width: 100%; text-align: left; }
+[data-testid="stSidebar"] [data-testid="stVerticalBlock"] { gap: 0.12rem; }
+[data-testid="stSidebar"] button p { text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.echo-brand { font-size: 1.35rem; font-weight: 700; margin: 0.2rem 0 0.8rem 0.4rem; letter-spacing: 0.3px; }
+.echo-brand span { color: #2EE6A6; }
+.echo-section { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.08em; color: #7FA89A;
+  margin: 1.1rem 0 0.3rem 0.6rem; }
+/* headings and accents */
+h1, h2, h3 { letter-spacing: -0.3px; }
+[data-testid="stChatInput"] { border-radius: 14px; border: 1px solid rgba(46,230,166,0.25); }
+</style>
+"""
+
+
+def nav_item(label: str, icon: str, page: Optional[str] = None, key: Optional[str] = None) -> bool:
+    active = page is not None and st.session_state.get("page", "Ask") == page
+    return st.button(label, icon=icon, key=key or "nav_" + label, width="stretch",
+                     type="secondary" if active else "tertiary")
 
 
 def main() -> None:
+    st.markdown(THEME_CSS, unsafe_allow_html=True)
     check_idle()
     if not st.session_state.get("token"):
         login_page()
         return
     with st.sidebar:
-        st.markdown("### ◎ Echo")
-        page = st.radio("Go to", list(PAGES), label_visibility="collapsed")
-        st.caption(st.session_state.get("email", ""))
-        if st.button("Sign out", help="Signs out on all devices"):
-            sign_out()
+        st.markdown('<div class="echo-brand"><span>◎</span> Echo</div>', unsafe_allow_html=True)
+        if nav_item("New question", ":material/add:", key="nav_new"):
+            st.session_state.page, st.session_state.conv = "Ask", None
             st.rerun()
+        for name in PAGES:
+            if nav_item(name, PAGE_ICON[name], page=name):
+                st.session_state.page = name
+                st.rerun()
+    page = st.session_state.get("page", "Ask")
     try:
         PAGES[page]()
     except ApiError as e:
         st.error(str(e))
+    with st.sidebar:
+        st.markdown('<div class="echo-section">Account</div>', unsafe_allow_html=True)
+        st.caption(st.session_state.get("email", ""))
+        if nav_item("Sign out", ":material/logout:", key="nav_signout"):
+            sign_out()
+            st.rerun()
 
 
 main()
